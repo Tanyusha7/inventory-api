@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { InputProblem } from "../auth/credentials.js";
 import type { Db } from "../db/client.js";
-import { products } from "../db/schema.js";
+import { movementLines, products } from "../db/schema.js";
 import { readText, textLength, unknownFields } from "./input.js";
 import { fromThousandths, isUnit, UNITS } from "./quantity.js";
 import { Refusal, refuseProblems } from "./refusal.js";
@@ -69,6 +69,53 @@ export function requireProduct(db: Db, id: number): ProductRow {
   const row = db.select().from(products).where(eq(products.id, id)).get();
   if (!row) throw new Refusal(404, { error: "Not Found" });
   return row;
+}
+
+function hasMovements(db: Db, productId: number): boolean {
+  return !!db
+    .select({ id: movementLines.id })
+    .from(movementLines)
+    .where(eq(movementLines.productId, productId))
+    .limit(1)
+    .get();
+}
+
+function isSkuTaken(db: Db, sku: string, exceptId: number): boolean {
+  return !!db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.sku, sku), ne(products.id, exceptId)))
+    .get();
+}
+
+/** Changes the fields that `body` has. Returns the changed Product. */
+export function updateProduct(
+  db: Db,
+  id: number,
+  body: Record<string, unknown> = {},
+) {
+  // `db` has one connection, so its statements here join the transaction.
+  // `immediate` takes the write lock before the checks.
+  return db.transaction(
+    () => {
+      const current = requireProduct(db, id);
+      if (Object.keys(body).length === 0) {
+        refuseProblems([{ field: "body", message: "Send at least one field to change" }]);
+      }
+      const { name, sku, unit } = current;
+      const changed = readProduct({ name, sku, unit, ...body });
+
+      if (changed.unit !== unit && hasMovements(db, id)) {
+        throw new Refusal(409, { error: "Unit is locked" });
+      }
+      if (isSkuTaken(db, changed.sku, id)) {
+        throw new Refusal(409, { error: "SKU taken" });
+      }
+      db.update(products).set(changed).where(eq(products.id, id)).run();
+      return presentProduct({ ...current, ...changed });
+    },
+    { behavior: "immediate" },
+  );
 }
 
 /** Returns all Products, sorted by name, then by id. */

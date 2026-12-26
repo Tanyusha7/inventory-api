@@ -46,6 +46,10 @@ function listProducts() {
   return request(app).get("/products").set("Cookie", cookie);
 }
 
+function patchProduct(id: number | string, body: object) {
+  return request(app).patch(`/products/${id}`).set("Cookie", cookie).send(body);
+}
+
 /** Records a Movement of one Product that must succeed, and returns its id. */
 async function record(type: string, productId: number, quantity: number): Promise<number> {
   const res = await request(app)
@@ -168,6 +172,86 @@ describe("GET /products", () => {
   });
 });
 
+describe("PATCH /products/:id", () => {
+  it.each([
+    [{ name: " Rye flour " }, { name: "Rye flour" }],
+    [{ sku: " rye-1 " }, { sku: "RYE-1" }],
+    [{ unit: "pcs" }, { unit: "pcs" }],
+    [
+      { name: "Eggs", sku: "eg", unit: "pcs" },
+      { name: "Eggs", sku: "EG", unit: "pcs" },
+    ],
+  ])("changes only the fields that are sent: %j", async (body, changed) => {
+    const { body: before } = await createProduct(FLOUR);
+    const res = await patchProduct(before.id, body);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ...before, ...changed });
+    expect((await listProducts()).body).toEqual([res.body]);
+  });
+
+  it.each([
+    ["an empty body", {}, ["body"]],
+    ["an empty array", [], ["body"]],
+    ["invalid values", { name: " ", sku: null, unit: "lb" }, ["name", "sku", "unit"]],
+    ["a Balance next to a valid field", { name: "Rye", balance: 5 }, ["balance"]],
+    ["an id", { id: 5 }, ["id"]],
+  ])("answers 400 and changes nothing for %s", async (_name, body, fields) => {
+    const { body: before } = await createProduct(FLOUR);
+    const res = await patchProduct(before.id, body);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(invalidInput(fields));
+    expect((await listProducts()).body).toEqual([before]);
+  });
+
+  it("answers 409 for the SKU of another Product in any letter case", async () => {
+    await newProduct({ sku: "Їжа" });
+    const id = await newProduct({ sku: "B" });
+    const res = await patchProduct(id, { name: "New", sku: "їжа" });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "SKU taken" });
+    expect(await listNames()).toEqual(["Flour", "Flour"]);
+  });
+
+  it("accepts the Product's own SKU", async () => {
+    const id = await newProduct();
+    const res = await patchProduct(id, { sku: "fl-1", name: "Rye" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ sku: "FL-1", name: "Rye" });
+  });
+
+  it("locks the unit after the first Movement, also when the Balance is 0 again", async () => {
+    const id = await newProduct();
+    await record("receipt", id, 1);
+    await record("write-off", id, 1);
+    const res = await patchProduct(id, { name: "New", unit: "g" });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "Unit is locked" });
+    expect((await listProducts()).body).toMatchObject([{ name: "Flour", unit: "kg" }]);
+
+    const sameUnit = await patchProduct(id, { name: "New", unit: "kg" });
+    expect(sameUnit.status).toBe(200);
+    expect(sameUnit.body).toMatchObject({ name: "New", unit: "kg" });
+  });
+
+  it("shows the new name and SKU in existing Movements", async () => {
+    const id = await newProduct();
+    const movementId = await record("receipt", id, 1);
+    await patchProduct(id, { name: "Rye", sku: "R" });
+    const res = await request(app).get(`/movements/${movementId}`).set("Cookie", cookie);
+    expect(res.body.lines[0].product).toEqual({ id, name: "Rye", sku: "R", unit: "kg" });
+  });
+
+  it("answers 404 for an unknown or malformed id", async () => {
+    const id = await newProduct();
+    for (const wrong of wrongIds(id)) {
+      const res = await patchProduct(wrong, { name: "New" });
+      expect(res.status, `${wrong}`).toBe(404);
+      expect(res.body).toEqual({ error: "Not Found" });
+    }
+    expect(await listNames()).toEqual(["Flour"]);
+  });
+});
+
 describe("GET /products/:id/movements", () => {
   it("shows the Movements of this Product only, newest first", async () => {
     const flour = await newProduct();
@@ -243,6 +327,7 @@ describe("access", () => {
   const routes = [
     ["post", "/products"],
     ["get", "/products"],
+    ["patch", "/products/1"],
     ["get", "/products/1/movements"],
   ] as const;
 

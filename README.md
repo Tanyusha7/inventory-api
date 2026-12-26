@@ -150,7 +150,7 @@ Employees only. In every answer below, a Product looks like this:
 
 - `name`: 1 to 200 characters. Two Products may have the same name.
 - `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU.
-- `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`
+- `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`. It cannot change after the first Movement.
 - `balance`: 0 for a new Product. Only Movements change it.
 
 Leading and trailing spaces are removed from `name` and `sku`. Products are never deleted.
@@ -168,6 +168,16 @@ Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other f
 - `201`: the Product
 - `400` `{"error":"Invalid input","details":[{"field":"sku","message":"..."}]}`: one entry per invalid or unknown field
 - `409` `{"error":"SKU taken"}`: another Product has this SKU, in any letter case
+
+### `PATCH /products/:id`
+
+Changes at least one of `name`, `sku` and `unit`. Fields that are not sent stay the same. Existing Movements show the new name and SKU.
+
+- `200`: the Product
+- `400` `{"error":"Invalid input","details":[...]}`: as in `POST /products`. For a body without fields, the `field` is `body`.
+- `404` `{"error":"Not Found"}`: no Product has this id
+- `409` `{"error":"SKU taken"}`: another Product has this SKU
+- `409` `{"error":"Unit is locked"}`: the unit is new, but the Product already has Movements
 
 ### `GET /products/:id/movements`
 
@@ -197,7 +207,7 @@ Answers:
 
 Employees only.
 
-- `200` `{"id":7,"type":"receipt","createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":2,"username":"boris"},"note":null,"lines":[{"product":{"id":1,"name":"Flour","sku":"FL-1","unit":"kg"},"quantity":12.5}]}`: `createdAt` is in UTC. The author stays visible after deactivation.
+- `200` `{"id":7,"type":"receipt","createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":2,"username":"boris"},"note":null,"lines":[{"product":{"id":1,"name":"Flour","sku":"FL-1","unit":"kg"},"quantity":12.5}]}`: `createdAt` is in UTC. The Product data is current, not from the time of the Movement. The author stays visible after deactivation.
 - `404` `{"error":"Not Found"}`: no Movement has this id
 
 ### Errors
