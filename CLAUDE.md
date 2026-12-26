@@ -24,7 +24,7 @@ Close a ticket only when I say its review passed. Then, in order:
 
 1. Commit all uncommitted changes that belong to the ticket. Stage only the ticket's files.
 2. Close the ticket in the tracker:
-   - Local markdown: set `Status: done` in the ticket file, commit that change, then push.
+   - Local markdown: set `Status: done` in the ticket file. If the feature is now finished, also set the `Status:` line of its `spec.md` to `done`. Commit these changes, then push.
    - GitHub Issues: push, then close the issue.
 
 Write commit messages in English, as Conventional Commits. End the subject with the ticket reference: `(01-register)` for a markdown ticket (its file name without `.md`), `(#12)` for a GitHub issue. Example: `feat: add user registration (01-register)`.
