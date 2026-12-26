@@ -28,19 +28,27 @@ function isBlocked(db: Db, username: string, now: Date): boolean {
 function recordFailedLogin(db: Db, username: string, now: Date): void {
   if (username.length > MAX_USERNAME_LENGTH) return;
   const time = now.getTime();
-  const recent = (findRecord(db, username)?.failedAt ?? []).filter(
-    (failure) => failure > time - WINDOW_MS,
+  // `immediate` takes the write lock before the read. Otherwise a password
+  // reset in another process could clear the record between the read and the
+  // write, and the write would bring the old failures back.
+  db.transaction(
+    () => {
+      const recent = (findRecord(db, username)?.failedAt ?? []).filter(
+        (failure) => failure > time - WINDOW_MS,
+      );
+      const failedAt = [...recent, time];
+      const blockedUntil =
+        failedAt.length >= MAX_FAILURES ? new Date(time + BLOCK_MS) : null;
+      db.insert(failedLogins)
+        .values({ username, failedAt, blockedUntil })
+        .onConflictDoUpdate({
+          target: failedLogins.username,
+          set: { failedAt, blockedUntil },
+        })
+        .run();
+    },
+    { behavior: "immediate" },
   );
-  const failedAt = [...recent, time];
-  const blockedUntil =
-    failedAt.length >= MAX_FAILURES ? new Date(time + BLOCK_MS) : null;
-  db.insert(failedLogins)
-    .values({ username, failedAt, blockedUntil })
-    .onConflictDoUpdate({
-      target: failedLogins.username,
-      set: { failedAt, blockedUntil },
-    })
-    .run();
 }
 
 /**
