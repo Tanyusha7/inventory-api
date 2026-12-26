@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Admin login and sessions).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The Account table gains a deactivated flag (default false) and created-by (the id of the Admin who created the Account; empty for Admins). A migration is generated and committed.
 - [ ] `POST /employees` as an Admin with `{username, password}` answers `201 {id, username}` and records the Admin as created-by. The new Employee can log in and `GET /auth/me` shows role `employee`.
