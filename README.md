@@ -96,7 +96,7 @@ Body: `{"username":"anna","password":"..."}`. The username works in any letter c
 
 - `200` `{"id":1,"username":"anna","role":"admin"}` and the `session` cookie
 - `400` `{"error":"Invalid input"}`
-- `401` `{"error":"Invalid credentials"}` for an unknown username or a wrong password
+- `401` `{"error":"Invalid credentials"}` for an unknown username, a wrong password or a Deactivated Employee
 - `429` `{"error":"Too many attempts"}` while the username is blocked, even with the right password
 
 After 3 failed logins for one username within 15 minutes, that username is blocked for 15 minutes. This also applies to usernames that do not exist. A successful login clears the count. The count is stored in the database, so a restart does not end a block.
@@ -124,6 +124,13 @@ Admins only. Creates an Employee Account. Body: `{"username":"boris","password":
 - `201` `{"id":2,"username":"boris"}`
 - `400` `{"error":"Invalid input","details":[{"field":"password","message":"Password must be 12 to 128 characters"}]}`: one entry per invalid or unknown field
 - `409` `{"error":"Username taken"}`: an Admin or an Employee has this username
+
+### `POST /employees/:id/deactivate`
+
+Admins only. Deactivates an Employee who left: ends all their sessions at once and refuses their logins. The Account is kept, and its username stays taken. There is no reactivation.
+
+- `204`: deactivated, also if the Employee was already deactivated
+- `404` `{"error":"Not Found"}`: no Employee has this id. An Admin's id also gets this answer.
 
 ### Errors
 

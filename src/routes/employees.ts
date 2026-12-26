@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import express, { Router } from "express";
 import {
@@ -7,6 +7,7 @@ import {
   type InputProblem,
 } from "../auth/credentials.js";
 import { insertAccount } from "../auth/insert-account.js";
+import { deleteAccountSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
 import { accounts } from "../db/schema.js";
 
@@ -46,6 +47,24 @@ function listEmployees(db: Db) {
     .all();
 }
 
+/**
+ * Deactivates an Employee and ends all their sessions, both or neither.
+ * Returns false if no Employee has this id.
+ */
+function deactivateEmployee(db: Db, id: number): boolean {
+  // `db` has one connection, so its statements here join the transaction.
+  return db.transaction(() => {
+    const { changes } = db
+      .update(accounts)
+      .set({ deactivated: true })
+      .where(and(eq(accounts.id, id), eq(accounts.role, "employee")))
+      .run();
+    if (changes === 0) return false;
+    deleteAccountSessions(db, id);
+    return true;
+  });
+}
+
 /** Management of Employee Accounts. */
 export function employeesRouter(db: Db, now: () => Date): Router {
   const router = Router();
@@ -72,6 +91,16 @@ export function employeesRouter(db: Db, now: () => Date): Router {
       return;
     }
     res.status(201).json(created);
+  });
+
+  router.post("/:id/deactivate", (req, res) => {
+    // Only the plain form of a number, so not "02", "2.0" or "0x2".
+    const id = /^[1-9]\d{0,14}$/.test(req.params.id) ? Number(req.params.id) : 0;
+    if (!deactivateEmployee(db, id)) {
+      res.status(404).json({ error: "Not Found" });
+      return;
+    }
+    res.status(204).end();
   });
 
   return router;

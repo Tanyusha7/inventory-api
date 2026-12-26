@@ -8,6 +8,21 @@ import { createSession, deleteSession } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
 import { accounts } from "../db/schema.js";
 
+/**
+ * Reads the flag anew. Call it after the slow password check, so that a
+ * deactivation during the check leaves no live session behind. Between this
+ * call and `createSession`, do not wait for I/O or timers: another request
+ * could run then.
+ */
+function isDeactivated(db: Db, accountId: number): boolean {
+  const account = db
+    .select({ deactivated: accounts.deactivated })
+    .from(accounts)
+    .where(eq(accounts.id, accountId))
+    .get();
+  return account?.deactivated ?? true;
+}
+
 /** The public login route. */
 export function loginRouter(db: Db, now: () => Date): Router {
   const router = Router();
@@ -27,7 +42,9 @@ export function loginRouter(db: Db, now: () => Date): Router {
       password,
       account?.passwordHash ?? (await dummyHash),
     );
-    if (!account || !passwordMatches) return undefined;
+    if (!account || !passwordMatches || isDeactivated(db, account.id)) {
+      return undefined;
+    }
     return account;
   }
 
