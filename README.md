@@ -2,7 +2,7 @@
 
 Inventory API for a small shop. Built with TypeScript, Express 5, Drizzle ORM and a file-based SQLite database.
 
-Admins manage the Accounts of Employees. Employees manage Products. The terms are defined in `GLOSSARY.md`.
+Admins manage the Accounts of Employees. Employees manage Products and record Receipts, which raise the Balances. The terms are defined in `GLOSSARY.md`.
 
 ## Requirements
 
@@ -144,14 +144,14 @@ Employees only. In every answer below, a Product looks like this:
   "name": "Flour",
   "sku": "FL-1",
   "unit": "kg",
-  "balance": 0
+  "balance": 12.5
 }
 ```
 
 - `name`: 1 to 200 characters. Two Products may have the same name.
 - `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU.
 - `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`
-- `balance`: 0 for a new Product
+- `balance`: 0 for a new Product. Only Movements change it.
 
 Leading and trailing spaces are removed from `name` and `sku`. Products are never deleted.
 
@@ -163,11 +163,34 @@ Lists all Products in Ukrainian alphabetical order by name without regard to cas
 
 ### `POST /products`
 
-Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other fields.
+Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other fields. Enter an opening Balance as a Receipt.
 
 - `201`: the Product
 - `400` `{"error":"Invalid input","details":[{"field":"sku","message":"..."}]}`: one entry per invalid or unknown field
 - `409` `{"error":"SKU taken"}`: another Product has this SKU, in any letter case
+
+### `POST /movements`
+
+Employees only. Records a Receipt, which raises Balances. The Movement is recorded as a whole or not at all. It is never changed or deleted.
+
+Body: `{"type":"receipt","note":"...","lines":[{"productId":1,"quantity":12.5}]}`, no other fields. The server sets the time and the author.
+
+- `type`: `receipt`
+- `note`: optional, up to 500 characters. Leading and trailing spaces are removed. An empty note is stored as `null`.
+- `lines`: 1 to 100 Lines, each with another Product
+- `quantity`: above 0, at most 1,000,000. Up to 3 decimal places for `kg`, `l` and `m`; whole numbers for `pcs`, `g` and `ml`. Extra decimal places are refused, not rounded.
+
+Answers:
+
+- `201`: the Movement, as in `GET /movements/:id`
+- `400` `{"error":"Invalid input","details":[{"field":"lines[0].quantity","message":"..."}]}`: one entry per problem, also for an unknown or repeated Product
+
+### `GET /movements/:id`
+
+Employees only.
+
+- `200` `{"id":7,"type":"receipt","createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":2,"username":"boris"},"note":null,"lines":[{"product":{"id":1,"name":"Flour","sku":"FL-1","unit":"kg"},"quantity":12.5}]}`: `createdAt` is in UTC. The author stays visible after deactivation.
+- `404` `{"error":"Not Found"}`: no Movement has this id
 
 ### Errors
 
@@ -183,7 +206,7 @@ src/
   db/client.ts    opens SQLite through Drizzle, runs migrations
   db/schema.ts    Drizzle table definitions
   auth/           passwords, sessions, failed logins, session and role checks, Account creation
-  inventory/      Products, units and their rules
+  inventory/      Products, Movements, quantities and their rules
   routes/         route handlers
   scripts/        command-line scripts
 tests/            Vitest + supertest tests, in-memory SQLite

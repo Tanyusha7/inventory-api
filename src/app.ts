@@ -10,6 +10,7 @@ import { Refusal } from "./inventory/refusal.js";
 import { authRouter, loginRouter } from "./routes/auth.js";
 import { employeesRouter } from "./routes/employees.js";
 import { healthRouter } from "./routes/health.js";
+import { movementsRouter } from "./routes/movements.js";
 import { productsRouter } from "./routes/products.js";
 
 export interface AppDeps {
@@ -73,6 +74,7 @@ export function createApp(
   app.use(requireRole("employee"));
   app.use(express.json());
   app.use("/products", productsRouter(db));
+  app.use("/movements", movementsRouter(db, now));
   configure?.(app);
   app.use(notFound);
   // Before `invalidBody`, which answers every error with a 4xx status.

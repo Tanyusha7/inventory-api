@@ -10,10 +10,10 @@ export function textLength(text: string): number {
   return [...text].length;
 }
 
-/** Returns one problem per field of `extra`. */
-export function unknownFields(extra: object): InputProblem[] {
+/** Returns one problem per field of `extra`. `prefix` goes before the names. */
+export function unknownFields(extra: object, prefix = ""): InputProblem[] {
   return Object.keys(extra).map((field) => ({
-    field,
+    field: `${prefix}${field}`,
     message: "Unknown field",
   }));
 }

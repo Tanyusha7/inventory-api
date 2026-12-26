@@ -3,7 +3,7 @@ import request from "supertest";
 import { expect } from "vitest";
 import { createAdmin } from "../src/auth/create-admin.js";
 import { openDb, runMigrations, type Db } from "../src/db/client.js";
-import { products } from "../src/db/schema.js";
+import { movementLines, movements, products } from "../src/db/schema.js";
 
 export const ADMIN = { username: "anna", password: "correct horse battery" };
 export const EMPLOYEE = { username: "boris", password: "staple gun and tape" };
@@ -58,8 +58,10 @@ export async function loginAsFirstEmployee(app: Express, db: Db): Promise<string
   return loginAsNewEmployee(app, await loginAsNewAdmin(app, db));
 }
 
-/** Empties the inventory and keeps the Accounts and sessions. */
+/** Empties the inventory tables and keeps the Accounts and sessions. */
 export function clearInventory(db: Db): void {
+  db.delete(movementLines).run();
+  db.delete(movements).run();
   db.delete(products).run();
 }
 

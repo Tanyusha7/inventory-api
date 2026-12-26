@@ -2,11 +2,11 @@ import type { InputProblem } from "../auth/credentials.js";
 
 /**
  * Thrown when a valid route refuses a request. `createApp` answers with
- * `status` and `body`.
+ * `status` and `body`. Thrown inside a transaction, it also rolls it back.
  */
 export class Refusal extends Error {
   constructor(
-    readonly status: 400 | 409,
+    readonly status: 400 | 404 | 409,
     readonly body: { error: string; [key: string]: unknown },
   ) {
     super(body.error);
