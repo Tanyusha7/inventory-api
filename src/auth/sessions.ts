@@ -61,3 +61,8 @@ export function findSessionAccount(
 export function deleteSession(db: Db, token: string): void {
   db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run();
 }
+
+/** Deletes all sessions of an Account, so that it is logged out everywhere. */
+export function deleteAccountSessions(db: Db, accountId: number): void {
+  db.delete(sessions).where(eq(sessions.accountId, accountId)).run();
+}

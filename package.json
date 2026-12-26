@@ -14,6 +14,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "admin:create": "node --env-file-if-exists=.env dist/scripts/admin-create.js",
+    "admin:reset-password": "node --env-file-if-exists=.env dist/scripts/admin-reset-password.js",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

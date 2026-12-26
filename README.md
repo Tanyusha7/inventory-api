@@ -36,6 +36,7 @@ Node reads `.env` with its built-in `--env-file-if-exists` flag.
 | `npm run typecheck`   | Type-check without emitting files                 |
 | `npm run db:generate` | Generate SQL migrations from `src/db/schema.ts`   |
 | `npm run admin:create` | Create an Admin; run `npm run build` first       |
+| `npm run admin:reset-password` | Reset an Admin's password; run `npm run build` first |
 
 ### Creating an Admin
 
@@ -50,6 +51,17 @@ The script asks for a username and a password, and does not show the password. I
 
 - Username: 3 to 32 characters from `a-z`, `0-9`, `.`, `_`, `-`. Upper case is converted to lower case.
 - Password: 12 to 128 characters.
+
+### Resetting an Admin's password
+
+An Admin cannot be deactivated. If an Admin leaves, reset that Admin's password:
+
+```sh
+npm run build
+npm run admin:reset-password
+```
+
+The script asks for the username and a new password, with the same rules as above, and opens the database from `DATABASE_FILE`. The old password and all of that Admin's sessions stop working at once, also while the server runs. For an Employee's username or an unknown username, it changes nothing and exits with code 1.
 
 ## Database and migrations
 
