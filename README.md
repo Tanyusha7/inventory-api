@@ -6,7 +6,7 @@ The project has authentication for Admins and Employees. It has no inventory tab
 
 ## Requirements
 
-- Node.js 24 or later (see `.nvmrc`)
+- Node.js 24 or later; developed on the version in `.nvmrc`
 - npm
 
 ## Setup
