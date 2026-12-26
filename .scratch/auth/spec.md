@@ -114,7 +114,7 @@ Every person who uses the API has an Account with a username, a password and exa
 
 ### Access control
 
-- The app mounts the public routes first: the health check and login. After them, one authentication middleware runs for every other path, including unknown ones. So an anonymous request to any other path gets 401, and an authenticated request to an unknown path gets the existing 404.
+- The app mounts the public routes first: the health check and login. After them, one authentication middleware runs for every other path, including unknown ones. So an anonymous request to any other path gets 401, and an Employee's request to an unknown path gets the existing 404. An Admin's request to an unknown path gets 403, because every path that is not an Admin or shared route is Employee-only.
 - Role checks: routes for Admins are mounted under an explicit Admin-only guard. Every other authenticated route is Employee-only by default. The shared routes `/auth/logout` and `/auth/me` are the only exceptions and allow both roles. The wrong role gets 403.
 - The app dependencies gain an optional clock (`now`), defaulting to the current time. Session expiry and the brute-force window read time only through it.
 
