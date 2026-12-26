@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Admin login and sessions).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Failed logins are recorded per username (lower case) in the database. A migration is generated and committed.
 - [ ] The 3rd failed login within 15 minutes starts a 15-minute block. During the block, `POST /auth/login` for that username answers `429 {"error":"Too many attempts"}`, with right or wrong password.
