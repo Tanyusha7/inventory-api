@@ -144,7 +144,9 @@ Employees only. In every answer below, a Product looks like this:
   "name": "Flour",
   "sku": "FL-1",
   "unit": "kg",
-  "balance": 12.5
+  "balance": 12.5,
+  "minimumBalance": 10,
+  "toReorder": false
 }
 ```
 
@@ -152,6 +154,8 @@ Employees only. In every answer below, a Product looks like this:
 - `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU.
 - `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`. It cannot change after the first Movement.
 - `balance`: 0 for a new Product. Only Movements change it.
+- `minimumBalance`: 0 to 1,000,000, or `null` for none. It has the same decimal places as a quantity, see `POST /movements`.
+- `toReorder`: true when the Balance is at or below the Minimum Balance. Always false without a Minimum Balance.
 
 Leading and trailing spaces are removed from `name` and `sku`. Products are never deleted.
 
@@ -159,11 +163,16 @@ Leading and trailing spaces are removed from `name` and `sku`. Products are neve
 
 Lists all Products in Ukrainian alphabetical order by name without regard to case, then by id. There is no pagination.
 
+- `?toReorder=true`: only Products that are To Reorder
+
+Answers:
+
 - `200`: an array of Products, empty if there are none
+- `400` `{"error":"Invalid input","details":[...]}`: the filter has a value other than `true`
 
 ### `POST /products`
 
-Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other fields. Enter an opening Balance as a Receipt.
+Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg","minimumBalance":10}`, no other fields. `minimumBalance` is optional. Enter an opening Balance as a Receipt.
 
 - `201`: the Product
 - `400` `{"error":"Invalid input","details":[{"field":"sku","message":"..."}]}`: one entry per invalid or unknown field
@@ -171,10 +180,10 @@ Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other f
 
 ### `PATCH /products/:id`
 
-Changes at least one of `name`, `sku` and `unit`. Fields that are not sent stay the same. Existing Movements show the new name and SKU.
+Changes at least one of `name`, `sku`, `unit` and `minimumBalance`. Fields that are not sent stay the same. Existing Movements show the new name and SKU.
 
 - `200`: the Product
-- `400` `{"error":"Invalid input","details":[...]}`: as in `POST /products`. For a body without fields, the `field` is `body`.
+- `400` `{"error":"Invalid input","details":[...]}`: as in `POST /products`. For a body without fields, the `field` is `body`. A new unit that the Minimum Balance does not fit is an error in `minimumBalance`.
 - `404` `{"error":"Not Found"}`: no Product has this id
 - `409` `{"error":"SKU taken"}`: another Product has this SKU
 - `409` `{"error":"Unit is locked"}`: the unit is new, but the Product already has Movements

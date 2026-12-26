@@ -8,8 +8,8 @@ import { readPathId } from "./path-id.js";
 export function productsRouter(db: Db): Router {
   const router = Router();
 
-  router.get("/", (_req, res) => {
-    res.json(listProducts(db));
+  router.get("/", (req, res) => {
+    res.json(listProducts(db, req.query));
   });
 
   router.post("/", (req, res) => {

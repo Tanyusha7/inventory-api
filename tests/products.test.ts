@@ -42,8 +42,8 @@ async function newProduct(body: object = {}): Promise<number> {
   return res.body.id;
 }
 
-function listProducts() {
-  return request(app).get("/products").set("Cookie", cookie);
+function listProducts(query = "") {
+  return request(app).get(`/products${query}`).set("Cookie", cookie);
 }
 
 function patchProduct(id: number | string, body: object) {
@@ -69,8 +69,8 @@ function wrongIds(id: number) {
   return [id + 1, 0, "abc", "-1", `0${id}`, `${id}.0`, `${id}abc`, "9".repeat(400)];
 }
 
-async function listNames(): Promise<string[]> {
-  const res = await listProducts();
+async function listNames(query = ""): Promise<string[]> {
+  const res = await listProducts(query);
   expect(res.status).toBe(200);
   return res.body.map((product: { name: string }) => product.name);
 }
@@ -85,6 +85,8 @@ describe("POST /products", () => {
       sku: "FL-1",
       unit: "kg",
       balance: 0,
+      minimumBalance: null,
+      toReorder: false,
     });
     expect((await listProducts()).body).toEqual([res.body]);
   });
@@ -172,6 +174,19 @@ describe("GET /products", () => {
   });
 });
 
+describe("the filter of GET /products", () => {
+  it.each([
+    ["?toReorder=false", ["toReorder"]],
+    ["?toReorder=", ["toReorder"]],
+    ["?toReorder=TRUE", ["toReorder"]],
+    ["?toReorder=true&toReorder=true", ["toReorder"]],
+  ])("answers 400 for %s", async (query, fields) => {
+    const res = await listProducts(query);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(invalidInput(fields));
+  });
+});
+
 describe("PATCH /products/:id", () => {
   it.each([
     [{ name: " Rye flour " }, { name: "Rye flour" }],
@@ -249,6 +264,100 @@ describe("PATCH /products/:id", () => {
       expect(res.body).toEqual({ error: "Not Found" });
     }
     expect(await listNames()).toEqual(["Flour"]);
+  });
+});
+
+describe("the Minimum Balance", () => {
+  it.each([
+    ["kg", [0, 0.001, 12.5, 1_000_000, null], [-1, 0.0001, 1_000_000.001, "5", true]],
+    ["pcs", [0, 5, 1_000_000, null], [-1, 0.5, 1_000_001]],
+  ])("is checked in POST and PATCH for %s", async (unit, valid, invalid) => {
+    const id = await newProduct({ sku: "PATCHED", unit });
+    for (const [index, minimumBalance] of valid.entries()) {
+      const created = await createProduct({ ...FLOUR, sku: `S${index}`, unit, minimumBalance });
+      expect(created.status, `${minimumBalance}`).toBe(201);
+      expect(created.body.minimumBalance).toBe(minimumBalance);
+      const patched = await patchProduct(id, { minimumBalance });
+      expect(patched.status, `${minimumBalance}`).toBe(200);
+      expect(patched.body.minimumBalance).toBe(minimumBalance);
+    }
+    for (const minimumBalance of invalid) {
+      for (const res of [
+        await createProduct({ ...FLOUR, sku: "NEW", unit, minimumBalance }),
+        await patchProduct(id, { minimumBalance }),
+      ]) {
+        expect(res.status, `${minimumBalance}`).toBe(400);
+        expect(res.body).toEqual(invalidInput(["minimumBalance"]));
+      }
+    }
+  });
+
+  it("must fit a new unit", async () => {
+    const id = await newProduct({ minimumBalance: 1.5 });
+    const res = await patchProduct(id, { unit: "pcs" });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(invalidInput(["minimumBalance"]));
+    expect((await listProducts()).body).toMatchObject([{ unit: "kg", minimumBalance: 1.5 }]);
+
+    const both = await patchProduct(id, { unit: "pcs", minimumBalance: 2 });
+    expect(both.status).toBe(200);
+    expect(both.body).toMatchObject({ unit: "pcs", minimumBalance: 2 });
+    const wholeNumber = await patchProduct(id, { unit: "g" });
+    expect(wholeNumber.body).toMatchObject({ unit: "g", minimumBalance: 2 });
+  });
+
+  it("does not hide that the unit is locked", async () => {
+    const id = await newProduct({ minimumBalance: 1.5 });
+    await record("receipt", id, 1);
+    const locked = await patchProduct(id, { unit: "pcs" });
+    expect(locked.status).toBe(409);
+    expect(locked.body).toEqual({ error: "Unit is locked" });
+  });
+
+  it("stays when other fields change", async () => {
+    const id = await newProduct({ minimumBalance: 1.5 });
+    const res = await patchProduct(id, { name: "Rye" });
+    expect(res.body).toMatchObject({ name: "Rye", minimumBalance: 1.5 });
+  });
+});
+
+describe("To Reorder", () => {
+  async function toReorder(): Promise<boolean> {
+    return (await listProducts()).body[0].toReorder;
+  }
+
+  it("follows the Balance: true below and at the Minimum Balance, false above it", async () => {
+    const id = await newProduct({ minimumBalance: 1.5 });
+    expect(await toReorder()).toBe(true);
+    await record("receipt", id, 1.501);
+    expect(await toReorder()).toBe(false);
+    await record("write-off", id, 0.001);
+    expect(await toReorder()).toBe(true);
+  });
+
+  it("follows the Minimum Balance", async () => {
+    const id = await newProduct();
+    await record("receipt", id, 5);
+    for (const [minimumBalance, expected] of [[4.999, false], [5, true], [6, true], [null, false]]) {
+      const res = await patchProduct(id, { minimumBalance });
+      expect(res.body.toReorder, `${minimumBalance}`).toBe(expected);
+    }
+  });
+
+  it("is true at the Balance 0 with the Minimum Balance 0", async () => {
+    const id = await newProduct({ minimumBalance: 0 });
+    expect(await toReorder()).toBe(true);
+    await record("receipt", id, 0.001);
+    expect(await toReorder()).toBe(false);
+  });
+
+  it("filters the list and keeps its order", async () => {
+    await newProduct({ name: "яблуко", sku: "1", minimumBalance: 1 });
+    await newProduct({ name: "Банан", sku: "2" });
+    await newProduct({ name: "Їжа", sku: "3", minimumBalance: 0 });
+    const full = await newProduct({ name: "Гречка", sku: "4", minimumBalance: 1 });
+    await record("receipt", full, 2);
+    expect(await listNames("?toReorder=true")).toEqual(["Їжа", "яблуко"]);
   });
 });
 

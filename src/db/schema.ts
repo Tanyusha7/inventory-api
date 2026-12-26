@@ -59,6 +59,8 @@ export const products = sqliteTable(
      * Write-offs of the Product.
      */
     balance: integer("balance").notNull().default(0),
+    /** In whole thousandths of the unit. Null means none. */
+    minimumBalance: integer("minimum_balance"),
   },
   (table) => [check("products_balance_not_negative", sql`${table.balance} >= 0`)],
 );

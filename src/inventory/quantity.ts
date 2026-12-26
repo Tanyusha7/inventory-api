@@ -3,7 +3,7 @@ import { products } from "../db/schema.js";
 export const UNITS = products.unit.enumValues;
 export type Unit = (typeof UNITS)[number];
 
-/** The largest quantity of one Line. */
+/** The largest quantity of one Line and the largest Minimum Balance. */
 const MAX_QUANTITY = 1_000_000;
 const WHOLE_UNITS: readonly Unit[] = ["pcs", "g", "ml"];
 
@@ -27,14 +27,23 @@ export function fromThousandths(thousandths: number): number {
 /**
  * Says what is wrong with a quantity from a request, or returns undefined if
  * it is valid. Without a `unit`, the unit is not known to be valid, and only
- * the rules that hold for every unit are checked.
+ * the rules that hold for every unit are checked. `allowZero` is for the
+ * Minimum Balance.
  */
 export function quantityProblem(
   value: unknown,
   unit: Unit | undefined,
+  { allowZero = false } = {},
 ): string | undefined {
-  if (typeof value !== "number" || value <= 0 || value > MAX_QUANTITY) {
-    return `Must be a number above 0 and at most ${MAX_QUANTITY}`;
+  if (
+    typeof value !== "number" ||
+    value < 0 ||
+    (value === 0 && !allowZero) ||
+    value > MAX_QUANTITY
+  ) {
+    return allowZero
+      ? `Must be a number from 0 to ${MAX_QUANTITY}`
+      : `Must be a number above 0 and at most ${MAX_QUANTITY}`;
   }
   if (unit && WHOLE_UNITS.includes(unit)) {
     return Number.isInteger(value) ? undefined : `Must be a whole number for ${unit}`;
