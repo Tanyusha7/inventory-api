@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Create Employee and role rules).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /employees` as an Admin answers `200` with an array of `{id, username, deactivated, createdAt, createdBy: {id, username}}`.
 - [ ] The array is sorted by username. There is no pagination and no filter.
