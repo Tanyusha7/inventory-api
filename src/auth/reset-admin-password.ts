@@ -2,11 +2,13 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { accounts } from "../db/schema.js";
 import { credentialProblems, normalizeUsername } from "./credentials.js";
+import { clearFailedLogins } from "./failed-logins.js";
 import { hashPassword } from "./password.js";
 import { deleteAccountSessions } from "./sessions.js";
 
 /**
- * Sets a new password for an Admin and ends all of that Admin's sessions.
+ * Sets a new password for an Admin, ends all of that Admin's sessions and
+ * clears the username's failed logins.
  * Throws if the input is invalid or no Admin has this username.
  */
 export async function resetAdminPassword(
@@ -20,7 +22,7 @@ export async function resetAdminPassword(
     throw new Error(problems.map(({ message }) => message).join("\n"));
   }
   const passwordHash = await hashPassword(newPassword);
-  // One transaction, so that the password never changes without the sessions.
+  // One transaction, so that the password never changes without the rest.
   // Queries on `db` inside it belong to it: `db` has a single connection.
   db.transaction(() => {
     const admin = db
@@ -33,5 +35,6 @@ export async function resetAdminPassword(
       .get();
     if (!admin) throw new Error("No Admin has this username");
     deleteAccountSessions(db, admin.id);
+    clearFailedLogins(db, normalized);
   });
 }

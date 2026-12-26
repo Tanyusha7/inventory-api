@@ -60,6 +60,20 @@ describe("resetAdminPassword", () => {
     expect(res.status).toBe(200);
   });
 
+  it("ends the failed-login block, so that the new password works at once", async () => {
+    const app = createApp({ db });
+    await createAdmin(db, ADMIN.username, ADMIN.password);
+    const attempt = (password: string) =>
+      request(app)
+        .post("/auth/login")
+        .send({ ...ADMIN, password });
+    for (let i = 0; i < 3; i++) await attempt("wrong horse battery");
+    expect((await attempt(ADMIN.password)).status).toBe(429);
+
+    await resetAdminPassword(db, "ANNA", NEW_PASSWORD);
+    expect((await attempt(NEW_PASSWORD)).status).toBe(200);
+  });
+
   it("refuses an Employee and changes nothing", async () => {
     const app = createApp({ db });
     const cookie = await loginAsNewEmployee(app, await loginAsNewAdmin(app, db));
