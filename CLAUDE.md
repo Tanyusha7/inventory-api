@@ -27,4 +27,6 @@ Close a ticket only when I say its review passed. Then, in order:
    - Local markdown: set `Status: done` in the ticket file. If the feature is now finished, also set the `Status:` line of its `spec.md` to `done`. Commit these changes, then push.
    - GitHub Issues: push, then close the issue.
 
+When I decide that a local markdown ticket is `wontfix`, follow step 2 with the status `wontfix` instead of `done`. The `spec.md` of a finished feature still gets `done`.
+
 Write commit messages in English, as Conventional Commits. End the subject with the ticket reference: `(01-register)` for a markdown ticket (its file name without `.md`), `(#12)` for a GitHub issue. Example: `feat: add user registration (01-register)`.
