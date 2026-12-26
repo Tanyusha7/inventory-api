@@ -1,6 +1,6 @@
 # Spec: Authentication of Admins and Employees
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
