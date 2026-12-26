@@ -6,7 +6,7 @@
 
 Issues are local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
-A feature is finished when every ticket in its `issues/` folder has `Status: done`. For a finished feature, take the current behavior from the code, tests, `README.md` and `docs/adr/`. Do not read its `spec.md` unless I ask: it is history and may be out of date.
+A feature is finished when every ticket in its `issues/` folder has the status `done` or `wontfix`. For a finished feature, take the current behavior from the code, tests, `README.md` and `docs/adr/`. Do not read its `spec.md` unless I ask: it is history and may be out of date.
 
 ### Triage labels
 
