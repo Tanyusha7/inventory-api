@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Admin login and sessions).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The reset core function takes the database, username and new password. The new password follows the same rules as everywhere else.
 - [ ] After a reset, the new password logs the Admin in and the old one answers 401 `Invalid credentials`.
