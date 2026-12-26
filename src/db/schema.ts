@@ -54,7 +54,10 @@ export const products = sqliteTable(
     /** Always stored in upper case. */
     sku: text("sku").notNull().unique(),
     unit: text("unit", { enum: ["pcs", "kg", "g", "l", "ml", "m"] }).notNull(),
-    /** In whole thousandths of the unit. Always equals the Receipts of the Product. */
+    /**
+     * In whole thousandths of the unit. Always equals the Receipts minus the
+     * Write-offs of the Product.
+     */
     balance: integer("balance").notNull().default(0),
   },
   (table) => [check("products_balance_not_negative", sql`${table.balance} >= 0`)],
@@ -62,7 +65,7 @@ export const products = sqliteTable(
 
 export const movements = sqliteTable("movements", {
   id: integer("id").primaryKey(),
-  type: text("type", { enum: ["receipt"] }).notNull(),
+  type: text("type", { enum: ["receipt", "write-off"] }).notNull(),
   /** Null if the Employee gave none. Never empty. */
   note: text("note"),
   /** The Employee who recorded the Movement. */

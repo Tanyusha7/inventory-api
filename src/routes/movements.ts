@@ -3,7 +3,7 @@ import type { Db } from "../db/client.js";
 import { getMovement, recordMovement } from "../inventory/movements.js";
 import { readPathId } from "./path-id.js";
 
-/** Receipts. Mount after `express.json()`. */
+/** Receipts and Write-offs. Mount after `express.json()`. */
 export function movementsRouter(db: Db, now: () => Date): Router {
   const router = Router();
 

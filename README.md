@@ -2,7 +2,7 @@
 
 Inventory API for a small shop. Built with TypeScript, Express 5, Drizzle ORM and a file-based SQLite database.
 
-Admins manage the Accounts of Employees. Employees manage Products and record Receipts, which raise the Balances. The terms are defined in `GLOSSARY.md`.
+Admins manage the Accounts of Employees. Employees manage Products and record Receipts and Write-offs, which change the Balances. The terms are defined in `GLOSSARY.md`.
 
 ## Requirements
 
@@ -171,11 +171,11 @@ Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other f
 
 ### `POST /movements`
 
-Employees only. Records a Receipt, which raises Balances. The Movement is recorded as a whole or not at all. It is never changed or deleted.
+Employees only. Records a Receipt, which raises Balances, or a Write-off, which lowers them. The Movement is recorded as a whole or not at all. It is never changed or deleted: correct a mistake with the opposite Movement.
 
 Body: `{"type":"receipt","note":"...","lines":[{"productId":1,"quantity":12.5}]}`, no other fields. The server sets the time and the author.
 
-- `type`: `receipt`
+- `type`: `receipt` or `write-off`
 - `note`: optional, up to 500 characters. Leading and trailing spaces are removed. An empty note is stored as `null`.
 - `lines`: 1 to 100 Lines, each with another Product
 - `quantity`: above 0, at most 1,000,000. Up to 3 decimal places for `kg`, `l` and `m`; whole numbers for `pcs`, `g` and `ml`. Extra decimal places are refused, not rounded.
@@ -184,6 +184,7 @@ Answers:
 
 - `201`: the Movement, as in `GET /movements/:id`
 - `400` `{"error":"Invalid input","details":[{"field":"lines[0].quantity","message":"..."}]}`: one entry per problem, also for an unknown or repeated Product
+- `409` `{"error":"Insufficient balance","products":[{"productId":1,"balance":2.5}]}`: all Products whose Balance is too low for the Write-off
 
 ### `GET /movements/:id`
 

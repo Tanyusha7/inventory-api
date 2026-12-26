@@ -72,11 +72,11 @@ async function balance(productId: number): Promise<number> {
   return res.body.find((product: { id: number }) => product.id === productId).balance;
 }
 
-/** Expects that no Movement was stored and no Balance changed. */
-async function expectNothingRecorded() {
-  expect((await getMovement(1)).status).toBe(404);
-  expect(await balance(flour)).toBe(0);
-  expect(await balance(eggs)).toBe(0);
+/** Expects that no Movement after `lastId` was stored and no Balance changed. */
+async function expectNothingRecorded(lastId = 0, flourBalance = 0, eggsBalance = 0) {
+  expect((await getMovement(lastId + 1)).status).toBe(404);
+  expect(await balance(flour)).toBe(flourBalance);
+  expect(await balance(eggs)).toBe(eggsBalance);
 }
 
 describe("POST /movements", () => {
@@ -103,10 +103,40 @@ describe("POST /movements", () => {
     expect(await balance(eggs)).toBe(30);
   });
 
-  it("adds 0.1 and 0.2 to exactly 0.3", async () => {
+  it("records a Write-off and lowers the Balances", async () => {
+    await record("receipt", line(flour, 10), line(eggs, 30));
+    const res = await postMovement({
+      type: "write-off",
+      lines: [line(eggs, 12), line(flour, 2.5)],
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      type: "write-off",
+      lines: [
+        { product: { id: eggs }, quantity: 12 },
+        { product: { id: flour }, quantity: 2.5 },
+      ],
+    });
+    expect(await balance(flour)).toBe(7.5);
+    expect(await balance(eggs)).toBe(18);
+  });
+
+  it("adds 0.1 and 0.2 to exactly 0.3, and a Write-off of 0.3 leaves 0", async () => {
     await record("receipt", line(flour, 0.1));
     await record("receipt", line(flour, 0.2));
     expect(await balance(flour)).toBe(0.3);
+    await record("write-off", line(flour, 0.3));
+    expect(await balance(flour)).toBe(0);
+  });
+
+  it("keeps the Balance equal to the Receipts minus the Write-offs", async () => {
+    await record("receipt", line(flour, 1.001), line(eggs, 5));
+    await record("receipt", line(flour, 4.35));
+    await record("write-off", line(flour, 0.351), line(eggs, 2));
+    await record("receipt", line(eggs, 7));
+    await record("write-off", line(flour, 2));
+    expect(await balance(flour)).toBe(3);
+    expect(await balance(eggs)).toBe(10);
   });
 
   it.each([
@@ -216,6 +246,35 @@ describe("POST /movements", () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual(invalidInput(fields));
     await expectNothingRecorded();
+  });
+
+  it("refuses a Write-off as a whole and names every Product with too low a Balance", async () => {
+    const salt = await newProduct("Salt", "kg");
+    const last = await record("receipt", line(flour, 2.5), line(eggs, 3));
+    const res = await postMovement({
+      type: "write-off",
+      lines: [line(flour, 2.501), line(eggs, 1), line(salt, 1)],
+    });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: "Insufficient balance",
+      products: [
+        { productId: flour, balance: 2.5 },
+        { productId: salt, balance: 0 },
+      ],
+    });
+    await expectNothingRecorded(last, 2.5, 3);
+  });
+
+  it("refuses a Write-off when only its last Line is too large", async () => {
+    const last = await record("receipt", line(flour, 2.5), line(eggs, 3));
+    const res = await postMovement({
+      type: "write-off",
+      lines: [line(flour, 1), line(eggs, 4)],
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.products).toEqual([{ productId: eggs, balance: 3 }]);
+    await expectNothingRecorded(last, 2.5, 3);
   });
 });
 

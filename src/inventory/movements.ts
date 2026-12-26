@@ -114,6 +114,20 @@ export function recordMovement(
   return db.transaction(
     () => {
       const { type, note, lines } = readMovement(db, body);
+
+      if (type === "write-off") {
+        const tooLow = lines.filter(({ product, quantity }) => quantity > product.balance);
+        if (tooLow.length > 0) {
+          throw new Refusal(409, {
+            error: "Insufficient balance",
+            products: tooLow.map(({ product }) => ({
+              productId: product.id,
+              balance: fromThousandths(product.balance),
+            })),
+          });
+        }
+      }
+
       const { id } = db
         .insert(movements)
         .values({ type, note, createdBy, createdAt })
@@ -123,8 +137,9 @@ export function recordMovement(
         db.insert(movementLines)
           .values({ movementId: id, productId: product.id, quantity })
           .run();
+        const change = type === "receipt" ? quantity : -quantity;
         db.update(products)
-          .set({ balance: sql`${products.balance} + ${quantity}` })
+          .set({ balance: sql`${products.balance} + ${change}` })
           .where(eq(products.id, product.id))
           .run();
       }
