@@ -1,6 +1,7 @@
 import express, { Router } from "express";
 import { eq } from "drizzle-orm";
 import { normalizeUsername } from "../auth/credentials.js";
+import { createLoginLimiter } from "../auth/failed-logins.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { clearSessionCookie, setSessionCookie } from "../auth/session-cookie.js";
 import { createSession, deleteSession } from "../auth/sessions.js";
@@ -13,6 +14,22 @@ export function loginRouter(db: Db, now: () => Date): Router {
   // Checked when the username is unknown, so that the response time does not
   // reveal which usernames exist.
   const dummyHash = hashPassword("");
+  const limitLogin = createLoginLimiter(db, now);
+
+  /** Returns the Account that may log in with these credentials. */
+  async function checkCredentials(username: string, password: string) {
+    const account = db
+      .select()
+      .from(accounts)
+      .where(eq(accounts.username, username))
+      .get();
+    const passwordMatches = await verifyPassword(
+      password,
+      account?.passwordHash ?? (await dummyHash),
+    );
+    if (!account || !passwordMatches) return undefined;
+    return account;
+  }
 
   router.post("/auth/login", express.json(), async (req, res) => {
     const { username, password } = req.body ?? {};
@@ -20,16 +37,15 @@ export function loginRouter(db: Db, now: () => Date): Router {
       res.status(400).json({ error: "Invalid input" });
       return;
     }
-    const account = db
-      .select()
-      .from(accounts)
-      .where(eq(accounts.username, normalizeUsername(username)))
-      .get();
-    const passwordMatches = await verifyPassword(
-      password,
-      account?.passwordHash ?? (await dummyHash),
+    const normalized = normalizeUsername(username);
+    const account = await limitLogin(normalized, () =>
+      checkCredentials(normalized, password),
     );
-    if (!account || !passwordMatches) {
+    if (account === "blocked") {
+      res.status(429).json({ error: "Too many attempts" });
+      return;
+    }
+    if (!account) {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
