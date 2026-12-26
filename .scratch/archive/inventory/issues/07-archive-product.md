@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (Movement history of a Product), 06 (Minimum Balance and To Reorder).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A generated migration adds the archived flag to `products`. Existing Products are not archived.
 - [ ] `POST /products/:id/archive` answers `204`, also if the Product is already archived. A Balance above 0 answers `409 {"error":"Balance is not zero"}`.

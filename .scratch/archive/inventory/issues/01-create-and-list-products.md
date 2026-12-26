@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A generated migration adds `products`. The Balance is a column in whole thousandths, and a `CHECK` constraint refuses a negative value; a test proves that the database itself refuses it.
 - [ ] `POST /products` with `name`, `sku` and `unit` answers `201` with `{id, name, sku, unit, balance}` and the Balance 0. Later tickets add the other Product fields.

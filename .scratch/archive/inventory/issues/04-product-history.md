@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Record Write-offs).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /products/:id/movements` answers `200` with an array of `{id, type, quantity, createdAt, createdBy: {id, username}, note}`, newest first. Movements with the same time are ordered by id, highest first.
 - [ ] `quantity` is that of this Product only, also when the Movement has other Lines. Movements without this Product are not in the list.

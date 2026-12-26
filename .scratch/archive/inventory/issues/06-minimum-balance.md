@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Record Write-offs), 05 (Edit a Product).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A generated migration adds the Minimum Balance to `products`, in whole thousandths. Existing Products get none.
 - [ ] `POST /products` and `PATCH /products/:id` accept `minimumBalance`: 0 to 1,000,000 with the precision of the unit, or `null` for none.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Record Receipts).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /movements` with `type: "write-off"` answers `201` and lowers the Balances. The rules for Lines, quantities and `note` are the same as for a Receipt.
 - [ ] A Write-off of the whole Balance leaves 0.

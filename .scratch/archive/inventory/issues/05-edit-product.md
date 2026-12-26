@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Record Receipts).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `PATCH /products/:id` with at least one of `name`, `sku` and `unit` answers `200` with the Product. Fields that are not sent stay the same.
 - [ ] The field rules are the same as in `POST /products`. An empty body or an unknown field answers `400`.

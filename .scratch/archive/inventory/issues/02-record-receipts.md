@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Create and list Products).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A generated migration adds `movements` and `movement_lines`. Quantities are stored in whole thousandths.
 - [ ] `POST /movements` with `type: "receipt"` answers `201` with the Movement in the shape from the spec. `GET /products` shows the new Balances.
