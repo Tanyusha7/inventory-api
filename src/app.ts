@@ -12,7 +12,7 @@ import { healthRouter } from "./routes/health.js";
 
 export interface AppDeps {
   db: Db;
-  /** The clock for session expiry and creation times. Defaults to the current time. */
+  /** The clock for session expiry, login blocks and creation times. Defaults to the current time. */
   now?: () => Date;
 }
 
