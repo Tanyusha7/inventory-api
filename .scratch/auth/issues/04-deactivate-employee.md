@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Create Employee and role rules).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /employees/:id/deactivate` as an Admin answers `204` and sets the deactivated flag.
 - [ ] All sessions of that Employee are deleted: a request with the Employee's earlier cookie answers 401.
