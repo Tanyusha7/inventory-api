@@ -6,6 +6,8 @@
 
 Issues are local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
+A feature is finished when every ticket in its `issues/` folder has `Status: done`. For a finished feature, take the current behavior from the code, tests, `README.md` and `docs/adr/`. Do not read its `spec.md` unless I ask: it is history and may be out of date.
+
 ### Triage labels
 
 Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
