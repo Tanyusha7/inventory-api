@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The schema has an Account table (id, username unique in lower case, password hash, role `admin` or `employee`, created-at) and a session table (token hash, Account id, created-at, expires-at). A Drizzle migration is generated and committed.
 - [ ] Passwords are hashed with `scrypt` from Node's crypto module, with a random salt per password and a constant-time comparison. No new dependency.
