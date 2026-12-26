@@ -13,6 +13,7 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "admin:create": "node --env-file-if-exists=.env dist/scripts/admin-create.js",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

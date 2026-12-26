@@ -2,7 +2,7 @@
 
 Inventory API for a small shop. Built with TypeScript, Express 5, Drizzle ORM and a file-based SQLite database.
 
-The project is a skeleton: it has no business tables or endpoints yet.
+The project has authentication for Admins. It has no inventory tables or endpoints yet.
 
 ## Requirements
 
@@ -35,6 +35,21 @@ Node reads `.env` with its built-in `--env-file-if-exists` flag.
 | `npm test`            | Run the tests (Vitest)                            |
 | `npm run typecheck`   | Type-check without emitting files                 |
 | `npm run db:generate` | Generate SQL migrations from `src/db/schema.ts`   |
+| `npm run admin:create` | Create an Admin; run `npm run build` first       |
+
+### Creating an Admin
+
+Admins are created only from the command line:
+
+```sh
+npm run build
+npm run admin:create
+```
+
+The script asks for a username and a password, and does not show the password. It opens the database from `DATABASE_FILE` and applies pending migrations, so it also works before the first server start. On error, for example a taken username, it exits with code 1.
+
+- Username: 3 to 32 characters from `a-z`, `0-9`, `.`, `_`, `-`. Upper case is converted to lower case.
+- Password: 12 to 128 characters.
 
 ## Database and migrations
 
@@ -44,6 +59,8 @@ Node reads `.env` with its built-in `--env-file-if-exists` flag.
 
 ## Endpoints
 
+Only `GET /health` and `POST /auth/login` are public. Every other path, including unknown ones, answers `401` `{"error":"Unauthorized"}` without a valid session.
+
 ### `GET /health`
 
 Checks that the server runs and the database answers `SELECT 1`.
@@ -51,18 +68,40 @@ Checks that the server runs and the database answers `SELECT 1`.
 - `200` `{"status":"ok","db":"ok"}`
 - `503` `{"status":"error","db":"unavailable"}`
 
-Unknown routes return `404` `{"error":"Not Found"}`. Unhandled errors return `500` `{"error":"Internal Server Error"}`.
+### `POST /auth/login`
+
+Body: `{"username":"anna","password":"..."}`. The username works in any letter case.
+
+- `200` `{"id":1,"username":"anna","role":"admin"}` and the `session` cookie
+- `400` `{"error":"Invalid input"}`
+- `401` `{"error":"Invalid credentials"}` for an unknown username or a wrong password
+
+A session ends 7 days after login, even if it is in use. The cookie is `Secure`: browsers drop it on plain HTTP, except on `localhost`.
+
+### `GET /auth/me`
+
+- `200` `{"id":1,"username":"anna","role":"admin"}`: the current Account
+
+### `POST /auth/logout`
+
+- `204`: ends the current session and clears the cookie. Other sessions of the Account stay valid.
+
+### Errors
+
+With a valid session, unknown routes return `404` `{"error":"Not Found"}`. A body that cannot be read as JSON returns `400` `{"error":"Invalid input"}`. Unhandled errors return `500` `{"error":"Internal Server Error"}`.
 
 ## Project layout
 
 ```
 src/
-  app.ts          createApp({ db }): the Express app, without listen
+  app.ts          createApp({ db, now? }): the Express app, without listen
   server.ts       reads config, opens the database, migrates, listens
   config.ts       reads environment variables
   db/client.ts    opens SQLite through Drizzle, runs migrations
   db/schema.ts    Drizzle table definitions
+  auth/           passwords, sessions, the session check, Admin creation
   routes/         route handlers
+  scripts/        command-line scripts
 tests/            Vitest + supertest tests, in-memory SQLite
 drizzle/          generated SQL migrations
 docs/adr/         architecture decision records

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
-import { openDb, type Db } from "../src/db/client.js";
+import type { Db } from "../src/db/client.js";
+import { loginAsNewAdmin, openTestDb } from "./helpers.js";
 
 let db: Db;
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = openTestDb();
 });
 
 afterEach(() => {
@@ -15,8 +16,10 @@ afterEach(() => {
 });
 
 describe("fallback handlers", () => {
-  it("returns 404 JSON for an unknown route", async () => {
-    const res = await request(createApp({ db })).get("/no-such-route");
+  it("returns 404 JSON for an unknown route when logged in", async () => {
+    const app = createApp({ db });
+    const cookie = await loginAsNewAdmin(app, db);
+    const res = await request(app).get("/no-such-route").set("Cookie", cookie);
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Not Found" });
   });
@@ -28,7 +31,8 @@ describe("fallback handlers", () => {
         throw new Error("secret detail");
       });
     });
-    const res = await request(app).get("/boom");
+    const cookie = await loginAsNewAdmin(app, db);
+    const res = await request(app).get("/boom").set("Cookie", cookie);
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: "Internal Server Error" });
     expect(res.text).not.toContain("secret detail");
