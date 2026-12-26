@@ -61,7 +61,7 @@ npm run build
 npm run admin:reset-password
 ```
 
-The script asks for the username and a new password, with the same rules as above, and opens the database from `DATABASE_FILE`. The old password and all of that Admin's sessions stop working at once, also while the server runs. The reset also ends a failed-login block for that username. For an Employee's username or an unknown username, it changes nothing and exits with code 1.
+The script asks for the username and a new password, with the same rules as above. It opens the database from `DATABASE_FILE` and applies pending migrations. The old password and all of that Admin's sessions stop working at once, also while the server runs. The reset also ends a failed-login block for that username. For an Employee's username or an unknown username, it changes nothing and exits with code 1.
 
 ## Database and migrations
 
