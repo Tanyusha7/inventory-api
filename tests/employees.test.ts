@@ -205,6 +205,17 @@ describe("POST /employees/:id/deactivate", () => {
     expect(res.get("Set-Cookie")).toBeUndefined();
   });
 
+  it("counts logins with the right password as failed logins", async () => {
+    const { id } = await employeeWithSession();
+    await deactivate(id);
+    const statuses: number[] = [];
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const res = await request(app).post("/auth/login").send(EMPLOYEE);
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([401, 401, 401, 429]);
+  });
+
   it("refuses a login that is in flight during the deactivation", async () => {
     const { id } = await employeeWithSession();
     // The login checks the password for much longer than a deactivation takes.

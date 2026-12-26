@@ -85,6 +85,9 @@ Body: `{"username":"anna","password":"..."}`. The username works in any letter c
 - `200` `{"id":1,"username":"anna","role":"admin"}` and the `session` cookie
 - `400` `{"error":"Invalid input"}`
 - `401` `{"error":"Invalid credentials"}` for an unknown username, a wrong password or a Deactivated Employee
+- `429` `{"error":"Too many attempts"}` while the username is blocked, even with the right password
+
+After 3 failed logins for one username within 15 minutes, that username is blocked for 15 minutes. This also applies to usernames that do not exist. A successful login clears the count. The count is stored in the database, so a restart does not end a block.
 
 A session ends 7 days after login, even if it is in use. The cookie is `Secure`: browsers drop it on plain HTTP, except on `localhost`.
 
@@ -130,7 +133,7 @@ src/
   config.ts       reads environment variables
   db/client.ts    opens SQLite through Drizzle, runs migrations
   db/schema.ts    Drizzle table definitions
-  auth/           passwords, sessions, session and role checks, Account creation
+  auth/           passwords, sessions, failed logins, session and role checks, Account creation
   routes/         route handlers
   scripts/        command-line scripts
 tests/            Vitest + supertest tests, in-memory SQLite
