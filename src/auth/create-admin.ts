@@ -1,7 +1,6 @@
 import type { Db } from "../db/client.js";
-import { accounts } from "../db/schema.js";
 import { credentialProblems, normalizeUsername } from "./credentials.js";
-import { hashPassword } from "./password.js";
+import { insertAccount } from "./insert-account.js";
 
 /**
  * Creates an Account with the role `admin`.
@@ -15,20 +14,14 @@ export async function createAdmin(
   const normalized = normalizeUsername(username);
   const problems = credentialProblems(normalized, password);
   if (problems.length > 0) {
-    throw new Error(problems.join("\n"));
+    throw new Error(problems.map(({ message }) => message).join("\n"));
   }
-  const created = db
-    .insert(accounts)
-    .values({
-      username: normalized,
-      passwordHash: await hashPassword(password),
-      role: "admin",
-      createdAt: new Date(),
-    })
-    .onConflictDoNothing({ target: accounts.username })
-    .returning({ id: accounts.id, username: accounts.username })
-    .get();
-  // Typed as always present, but it is undefined after a conflict.
+  const created = await insertAccount(db, {
+    username: normalized,
+    password,
+    role: "admin",
+    createdAt: new Date(),
+  });
   if (!created) {
     throw new Error("Username taken");
   }

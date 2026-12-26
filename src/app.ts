@@ -3,14 +3,16 @@ import express, {
   type Express,
   type RequestHandler,
 } from "express";
+import { requireRole } from "./auth/require-role.js";
 import { requireSession } from "./auth/require-session.js";
 import type { Db } from "./db/client.js";
 import { authRouter, loginRouter } from "./routes/auth.js";
+import { employeesRouter } from "./routes/employees.js";
 import { healthRouter } from "./routes/health.js";
 
 export interface AppDeps {
   db: Db;
-  /** The clock for session expiry. Defaults to the current time. */
+  /** The clock for session expiry and creation times. Defaults to the current time. */
   now?: () => Date;
 }
 
@@ -38,7 +40,7 @@ const internalError: ErrorRequestHandler = (err, _req, res, _next) => {
 /**
  * Builds the Express app without starting it.
  * `configure` lets callers (for example, tests) add routes before the
- * 404 and error handlers. These routes require a session.
+ * 404 and error handlers. These routes are for Employees only.
  */
 export function createApp(
   { db, now = () => new Date() }: AppDeps,
@@ -52,6 +54,12 @@ export function createApp(
 
   app.use(requireSession(db, now));
   app.use(authRouter(db));
+
+  // Admin routes. Each one is mounted behind `requireRole("admin")`.
+  app.use("/employees", requireRole("admin"), employeesRouter(db, now));
+
+  // Everything after this line is for Employees only.
+  app.use(requireRole("employee"));
   app.use(express.json());
   configure?.(app);
   app.use(notFound);

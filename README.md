@@ -2,7 +2,7 @@
 
 Inventory API for a small shop. Built with TypeScript, Express 5, Drizzle ORM and a file-based SQLite database.
 
-The project has authentication for Admins. It has no inventory tables or endpoints yet.
+The project has authentication for Admins and Employees. It has no inventory tables or endpoints yet.
 
 ## Requirements
 
@@ -61,6 +61,16 @@ The script asks for a username and a password, and does not show the password. I
 
 Only `GET /health` and `POST /auth/login` are public. Every other path, including unknown ones, answers `401` `{"error":"Unauthorized"}` without a valid session.
 
+### Roles
+
+Each Account has one role, `admin` or `employee`. The wrong role gets `403` `{"error":"Forbidden"}`.
+
+- `/auth/me` and `/auth/logout` work for both roles.
+- Admin routes (`/employees`) are for Admins only.
+- Every other path is for Employees only. An Admin gets `403` there, also on an unknown path.
+
+A new route is for Employees only by default: mount it in `src/app.ts` after `requireRole("employee")`. To add an Admin route, mount it before that line, behind `requireRole("admin")`.
+
 ### `GET /health`
 
 Checks that the server runs and the database answers `SELECT 1`.
@@ -86,9 +96,17 @@ A session ends 7 days after login, even if it is in use. The cookie is `Secure`:
 
 - `204`: ends the current session and clears the cookie. Other sessions of the Account stay valid.
 
+### `POST /employees`
+
+Admins only. Creates an Employee Account. Body: `{"username":"boris","password":"..."}`, no other fields. The rules for the username and the password are the same as for an Admin.
+
+- `201` `{"id":2,"username":"boris"}`
+- `400` `{"error":"Invalid input","details":[{"field":"password","message":"Password must be 12 to 128 characters"}]}`: one entry per invalid or unknown field
+- `409` `{"error":"Username taken"}`: an Admin or an Employee has this username
+
 ### Errors
 
-With a valid session, unknown routes return `404` `{"error":"Not Found"}`. A body that cannot be read as JSON returns `400` `{"error":"Invalid input"}`. Unhandled errors return `500` `{"error":"Internal Server Error"}`.
+For an Employee, unknown routes outside `/employees` return `404` `{"error":"Not Found"}`. A body that cannot be read as JSON returns `400` `{"error":"Invalid input"}`. Unhandled errors return `500` `{"error":"Internal Server Error"}`.
 
 ## Project layout
 
@@ -99,7 +117,7 @@ src/
   config.ts       reads environment variables
   db/client.ts    opens SQLite through Drizzle, runs migrations
   db/schema.ts    Drizzle table definitions
-  auth/           passwords, sessions, the session check, Admin creation
+  auth/           passwords, sessions, session and role checks, Account creation
   routes/         route handlers
   scripts/        command-line scripts
 tests/            Vitest + supertest tests, in-memory SQLite

@@ -4,6 +4,7 @@ import { createAdmin } from "../src/auth/create-admin.js";
 import { openDb, runMigrations, type Db } from "../src/db/client.js";
 
 export const ADMIN = { username: "anna", password: "correct horse battery" };
+export const EMPLOYEE = { username: "boris", password: "staple gun and tape" };
 
 /** Opens an in-memory database with all migrations applied. */
 export function openTestDb(): Db {
@@ -29,4 +30,23 @@ export async function login(
 export async function loginAsNewAdmin(app: Express, db: Db): Promise<string> {
   await createAdmin(db, ADMIN.username, ADMIN.password);
   return login(app);
+}
+
+/**
+ * Creates an Employee through `POST /employees` and returns that Employee's
+ * logged-in cookie. `adminCookie` is the cookie of the Admin who creates it.
+ */
+export async function loginAsNewEmployee(
+  app: Express,
+  adminCookie: string,
+  credentials: { username: string; password: string } = EMPLOYEE,
+): Promise<string> {
+  const res = await request(app)
+    .post("/employees")
+    .set("Cookie", adminCookie)
+    .send(credentials);
+  if (res.status !== 201) {
+    throw new Error(`Employee creation failed with status ${res.status}`);
+  }
+  return login(app, credentials);
 }

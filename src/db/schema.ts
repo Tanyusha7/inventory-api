@@ -1,4 +1,9 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  sqliteTable,
+  text,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
 
 export const accounts = sqliteTable("accounts", {
   id: integer("id").primaryKey(),
@@ -6,6 +11,14 @@ export const accounts = sqliteTable("accounts", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["admin", "employee"] }).notNull(),
+  /** Only an Employee can be deactivated. */
+  deactivated: integer("deactivated", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** The Admin who created the Account. Null for Admins. */
+  createdBy: integer("created_by").references(
+    (): AnySQLiteColumn => accounts.id,
+  ),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
