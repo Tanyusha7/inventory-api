@@ -1,3 +1,6 @@
+export const MAX_USERNAME_LENGTH = 32;
+const USERNAME_PATTERN = new RegExp(`^[a-z0-9._-]{3,${MAX_USERNAME_LENGTH}}$`);
+
 export interface InputProblem {
   field: string;
   message: string;
@@ -16,11 +19,11 @@ export function credentialProblems(
   password: string,
 ): InputProblem[] {
   const problems: InputProblem[] = [];
-  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+  if (!USERNAME_PATTERN.test(username)) {
     problems.push({
       field: "username",
       message:
-        "Username must be 3 to 32 characters from a-z, 0-9, '.', '_' and '-'",
+        `Username must be 3 to ${MAX_USERNAME_LENGTH} characters from a-z, 0-9, '.', '_' and '-'`,
     });
   }
   // Counts code points, so that an emoji is one character.

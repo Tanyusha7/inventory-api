@@ -1,16 +1,11 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { failedLogins } from "../db/schema.js";
+import { MAX_USERNAME_LENGTH } from "./credentials.js";
 
 const MAX_FAILURES = 3;
 const WINDOW_MS = 15 * 60 * 1000;
 const BLOCK_MS = 15 * 60 * 1000;
-/**
- * No Account has a longer username, so there is no password to guess.
- * Not recording longer ones keeps callers from filling the database with
- * huge usernames.
- */
-const MAX_USERNAME_LENGTH = 32;
 
 function findRecord(db: Db, username: string) {
   return db
@@ -26,6 +21,9 @@ function isBlocked(db: Db, username: string, now: Date): boolean {
 }
 
 function recordFailedLogin(db: Db, username: string, now: Date): void {
+  // No Account has a longer username, so there is no password to guess.
+  // Not recording longer ones keeps callers from filling the database with
+  // huge usernames.
   if (username.length > MAX_USERNAME_LENGTH) return;
   const time = now.getTime();
   // `immediate` takes the write lock before the read. Otherwise a password

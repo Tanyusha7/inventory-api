@@ -99,7 +99,7 @@ Body: `{"username":"anna","password":"..."}`. The username works in any letter c
 - `401` `{"error":"Invalid credentials"}` for an unknown username, a wrong password or a Deactivated Employee
 - `429` `{"error":"Too many attempts"}` while the username is blocked, even with the right password
 
-After 3 failed logins for one username within 15 minutes, that username is blocked for 15 minutes. This also applies to usernames that do not exist. A successful login clears the count. The count is stored in the database, so a restart does not end a block.
+After 3 failed logins for one username within 15 minutes, that username is blocked for 15 minutes. This also applies to usernames that do not exist, but usernames longer than any Account can have (32 characters) are not counted. A successful login clears the count. The count is stored in the database, so a restart does not end a block.
 
 A session ends 7 days after login, even if it is in use. The cookie is `Secure`: browsers drop it on plain HTTP, except on `localhost`.
 
