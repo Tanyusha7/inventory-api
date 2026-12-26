@@ -5,6 +5,7 @@ import { createApp } from "../src/app.js";
 import type { Db } from "../src/db/client.js";
 import {
   EMPLOYEE,
+  login,
   loginAsNewAdmin,
   loginAsNewEmployee,
   openTestDb,
@@ -98,6 +99,134 @@ describe("POST /employees", () => {
   ])("answers 409 for the username of %s in any letter case", async (_name, username) => {
     await loginAsNewEmployee(app, adminCookie);
     const res = await createEmployee({ ...EMPLOYEE, username });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "Username taken" });
+  });
+});
+
+describe("POST /employees/:id/deactivate", () => {
+  function deactivate(id: number | string, cookie = adminCookie) {
+    return request(app).post(`/employees/${id}/deactivate`).set("Cookie", cookie);
+  }
+
+  async function employeeWithSession() {
+    const cookie = await loginAsNewEmployee(app, adminCookie);
+    const me = await request(app).get("/auth/me").set("Cookie", cookie);
+    return { id: me.body.id as number, cookie };
+  }
+
+  it("ends all open sessions of the Employee and no others", async () => {
+    const { id, cookie } = await employeeWithSession();
+    const secondCookie = await login(app, EMPLOYEE);
+    const colleagueCookie = await loginAsNewEmployee(app, adminCookie, {
+      ...EMPLOYEE,
+      username: "clara",
+    });
+
+    const res = await deactivate(id);
+    expect(res.status).toBe(204);
+
+    for (const [session, status] of [
+      [cookie, 401],
+      [secondCookie, 401],
+      [colleagueCookie, 200],
+      [adminCookie, 200],
+    ] as const) {
+      const me = await request(app).get("/auth/me").set("Cookie", session);
+      expect(me.status).toBe(status);
+    }
+  });
+
+  it("makes a login with the right password fail like a wrong password", async () => {
+    const { id } = await employeeWithSession();
+    await deactivate(id);
+    const res = await request(app).post("/auth/login").send(EMPLOYEE);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Invalid credentials" });
+    expect(res.get("Set-Cookie")).toBeUndefined();
+  });
+
+  it("refuses a login that is in flight during the deactivation", async () => {
+    const { id } = await employeeWithSession();
+    // The login checks the password for much longer than a deactivation takes.
+    const [loginRes, deactivateRes] = await Promise.all([
+      request(app).post("/auth/login").send(EMPLOYEE),
+      deactivate(id),
+    ]);
+    expect(deactivateRes.status).toBe(204);
+    expect(loginRes.status).toBe(401);
+    expect(loginRes.get("Set-Cookie")).toBeUndefined();
+  });
+
+  it("answers 404 for an Admin's id and keeps the Admin's Account usable", async () => {
+    const me = await request(app).get("/auth/me").set("Cookie", adminCookie);
+    const res = await deactivate(me.body.id);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not Found" });
+
+    const after = await request(app).get("/auth/me").set("Cookie", adminCookie);
+    expect(after.status).toBe(200);
+    await expect(login(app)).resolves.toBeTruthy();
+  });
+
+  it("answers 404 for an unknown id", async () => {
+    const { id } = await employeeWithSession();
+    const res = await deactivate(id + 1);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not Found" });
+  });
+
+  it("answers 404 for a malformed id and deactivates nobody", async () => {
+    const { id, cookie } = await employeeWithSession();
+    for (const malformed of [
+      "abc",
+      "-1",
+      `${id}abc`,
+      `${id}.0`,
+      `0${id}`,
+      `%20${id}`,
+      `0x${id}`,
+      "9".repeat(400),
+    ]) {
+      const res = await deactivate(malformed);
+      expect(res.status, malformed).toBe(404);
+      expect(res.body).toEqual({ error: "Not Found" });
+    }
+    const me = await request(app).get("/auth/me").set("Cookie", cookie);
+    expect(me.status).toBe(200);
+  });
+
+  it("answers 204 again for a Deactivated Employee, who stays deactivated", async () => {
+    const { id } = await employeeWithSession();
+    await deactivate(id);
+    const res = await deactivate(id);
+    expect(res.status).toBe(204);
+    const loginRes = await request(app).post("/auth/login").send(EMPLOYEE);
+    expect(loginRes.status).toBe(401);
+  });
+
+  it("answers 403 to an Employee and deactivates nobody", async () => {
+    const { id, cookie } = await employeeWithSession();
+    const res = await deactivate(id, cookie);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "Forbidden" });
+    const me = await request(app).get("/auth/me").set("Cookie", cookie);
+    expect(me.status).toBe(200);
+  });
+
+  it("answers 401 without a session and deactivates nobody", async () => {
+    const { id, cookie } = await employeeWithSession();
+    const res = await request(app).post(`/employees/${id}/deactivate`);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
+    const me = await request(app).get("/auth/me").set("Cookie", cookie);
+    expect(me.status).toBe(200);
+  });
+
+  it("keeps the username of a Deactivated Employee taken", async () => {
+    const { id } = await employeeWithSession();
+    await deactivate(id);
+    const res = await createEmployee(EMPLOYEE);
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: "Username taken" });
   });

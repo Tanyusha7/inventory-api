@@ -84,7 +84,7 @@ Body: `{"username":"anna","password":"..."}`. The username works in any letter c
 
 - `200` `{"id":1,"username":"anna","role":"admin"}` and the `session` cookie
 - `400` `{"error":"Invalid input"}`
-- `401` `{"error":"Invalid credentials"}` for an unknown username or a wrong password
+- `401` `{"error":"Invalid credentials"}` for an unknown username, a wrong password or a Deactivated Employee
 
 A session ends 7 days after login, even if it is in use. The cookie is `Secure`: browsers drop it on plain HTTP, except on `localhost`.
 
@@ -103,6 +103,13 @@ Admins only. Creates an Employee Account. Body: `{"username":"boris","password":
 - `201` `{"id":2,"username":"boris"}`
 - `400` `{"error":"Invalid input","details":[{"field":"password","message":"Password must be 12 to 128 characters"}]}`: one entry per invalid or unknown field
 - `409` `{"error":"Username taken"}`: an Admin or an Employee has this username
+
+### `POST /employees/:id/deactivate`
+
+Admins only. Deactivates an Employee who left: ends all their sessions at once and refuses their logins. The Account is kept, and its username stays taken. There is no reactivation.
+
+- `204`: deactivated, also if the Employee was already deactivated
+- `404` `{"error":"Not Found"}`: no Employee has this id. An Admin's id also gets this answer.
 
 ### Errors
 
