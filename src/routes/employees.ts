@@ -1,5 +1,6 @@
-import express, { Router } from "express";
 import { and, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import express, { Router } from "express";
 import {
   credentialProblems,
   normalizeUsername,
@@ -28,6 +29,24 @@ function readNewEmployee(body: Record<string, unknown> = {}): {
   return { username, password, problems };
 }
 
+/** Returns all Employees, active and deactivated, sorted by username. */
+function listEmployees(db: Db) {
+  const creators = alias(accounts, "creators");
+  return db
+    .select({
+      id: accounts.id,
+      username: accounts.username,
+      deactivated: accounts.deactivated,
+      createdAt: accounts.createdAt,
+      createdBy: { id: creators.id, username: creators.username },
+    })
+    .from(accounts)
+    .innerJoin(creators, eq(accounts.createdBy, creators.id))
+    .where(eq(accounts.role, "employee"))
+    .orderBy(accounts.username)
+    .all();
+}
+
 /**
  * Deactivates an Employee and ends all their sessions, both or neither.
  * Returns false if no Employee has this id.
@@ -49,6 +68,10 @@ function deactivateEmployee(db: Db, id: number): boolean {
 /** Management of Employee Accounts. */
 export function employeesRouter(db: Db, now: () => Date): Router {
   const router = Router();
+
+  router.get("/", (_req, res) => {
+    res.json(listEmployees(db));
+  });
 
   router.post("/", express.json(), async (req, res) => {
     const { username, password, problems } = readNewEmployee(req.body);
