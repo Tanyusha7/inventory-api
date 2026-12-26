@@ -169,6 +169,13 @@ Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other f
 - `400` `{"error":"Invalid input","details":[{"field":"sku","message":"..."}]}`: one entry per invalid or unknown field
 - `409` `{"error":"SKU taken"}`: another Product has this SKU, in any letter case
 
+### `GET /products/:id/movements`
+
+Lists all Movements of one Product, newest first. There is no pagination.
+
+- `200` `[{"id":7,"type":"receipt","quantity":12.5,"createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":2,"username":"boris"},"note":null}]`: `quantity` is that of this Product only. Without Movements, the array is empty.
+- `404` `{"error":"Not Found"}`: no Product has this id
+
 ### `POST /movements`
 
 Employees only. Records a Receipt, which raises Balances, or a Write-off, which lowers them. The Movement is recorded as a whole or not at all. It is never changed or deleted: correct a mistake with the opposite Movement.

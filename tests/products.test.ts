@@ -46,6 +46,25 @@ function listProducts() {
   return request(app).get("/products").set("Cookie", cookie);
 }
 
+/** Records a Movement of one Product that must succeed, and returns its id. */
+async function record(type: string, productId: number, quantity: number): Promise<number> {
+  const res = await request(app)
+    .post("/movements")
+    .set("Cookie", cookie)
+    .send({ type, lines: [{ productId, quantity }] });
+  expect(res.status).toBe(201);
+  return res.body.id;
+}
+
+function getHistory(id: number | string) {
+  return request(app).get(`/products/${id}/movements`).set("Cookie", cookie);
+}
+
+/** Ids that no Product has, if `id` is the newest one. */
+function wrongIds(id: number) {
+  return [id + 1, 0, "abc", "-1", `0${id}`, `${id}.0`, `${id}abc`, "9".repeat(400)];
+}
+
 async function listNames(): Promise<string[]> {
   const res = await listProducts();
   expect(res.status).toBe(200);
@@ -149,6 +168,69 @@ describe("GET /products", () => {
   });
 });
 
+describe("GET /products/:id/movements", () => {
+  it("shows the Movements of this Product only, newest first", async () => {
+    const flour = await newProduct();
+    const eggs = await newProduct({ name: "Eggs", sku: "EG", unit: "pcs" });
+    const me = await request(app).get("/auth/me").set("Cookie", cookie);
+    const createdBy = { id: me.body.id, username: me.body.username };
+    // Goes back in time once, so that the order by time differs from the ids.
+    const times = ["2026-03-01T10:00:00.000Z", "2026-03-03T10:00:00.000Z", "2026-03-02T10:00:00.000Z", "2026-03-02T10:00:00.000Z"];
+    const bodies = [
+      { type: "receipt", note: "both", lines: [{ productId: eggs, quantity: 9 }, { productId: flour, quantity: 2.5 }] },
+      { type: "write-off", lines: [{ productId: flour, quantity: 0.5 }] },
+      { type: "receipt", lines: [{ productId: flour, quantity: 1 }] },
+      { type: "receipt", lines: [{ productId: flour, quantity: 3 }] },
+    ];
+    const ids: number[] = [];
+    for (const [index, body] of bodies.entries()) {
+      const timedApp = createApp({ db, now: () => new Date(times[index]!) });
+      const res = await request(timedApp).post("/movements").set("Cookie", cookie).send(body);
+      expect(res.status).toBe(201);
+      ids.push(res.body.id);
+    }
+    await record("receipt", eggs, 1);
+
+    const res = await getHistory(flour);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { id: ids[1], type: "write-off", quantity: 0.5, createdAt: times[1], createdBy, note: null },
+      { id: ids[3], type: "receipt", quantity: 3, createdAt: times[3], createdBy, note: null },
+      { id: ids[2], type: "receipt", quantity: 1, createdAt: times[2], createdBy, note: null },
+      { id: ids[0], type: "receipt", quantity: 2.5, createdAt: times[0], createdBy, note: "both" },
+    ]);
+  });
+
+  it("adds up to the stored Balance", async () => {
+    const id = await newProduct();
+    for (const [type, quantity] of [["receipt", 10.1], ["write-off", 0.7], ["receipt", 0.2], ["write-off", 3.6]] as const) {
+      await record(type, id, quantity);
+    }
+    const history = (await getHistory(id)).body as { type: string; quantity: number }[];
+    const thousandths = history.reduce(
+      (sum, { type, quantity }) =>
+        sum + Math.round(quantity * 1000) * (type === "receipt" ? 1 : -1),
+      0,
+    );
+    expect(thousandths).toBe(6000);
+    expect((await listProducts()).body[0].balance).toBe(6);
+  });
+
+  it("answers an empty array for a Product without Movements", async () => {
+    const res = await getHistory(await newProduct());
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("answers 404 for an unknown or malformed id", async () => {
+    for (const wrong of wrongIds(await newProduct())) {
+      const res = await getHistory(wrong);
+      expect(res.status, `${wrong}`).toBe(404);
+      expect(res.body).toEqual({ error: "Not Found" });
+    }
+  });
+});
+
 describe("the database", () => {
   it("refuses a negative Balance", async () => {
     await newProduct();
@@ -161,6 +243,7 @@ describe("access", () => {
   const routes = [
     ["post", "/products"],
     ["get", "/products"],
+    ["get", "/products/1/movements"],
   ] as const;
 
   it.each(routes)("answers 403 to an Admin: %s %s", async (method, path) => {

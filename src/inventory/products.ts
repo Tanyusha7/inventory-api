@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import type { InputProblem } from "../auth/credentials.js";
 import type { Db } from "../db/client.js";
 import { products } from "../db/schema.js";
@@ -61,6 +62,13 @@ export function createProduct(db: Db, body: Record<string, unknown> = {}) {
     .get() as ProductRow | undefined;
   if (!created) throw new Refusal(409, { error: "SKU taken" });
   return presentProduct(created);
+}
+
+/** Returns the Product. Refuses an unknown id with 404. */
+export function requireProduct(db: Db, id: number): ProductRow {
+  const row = db.select().from(products).where(eq(products.id, id)).get();
+  if (!row) throw new Refusal(404, { error: "Not Found" });
+  return row;
 }
 
 /** Returns all Products, sorted by name, then by id. */

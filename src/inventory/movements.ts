@@ -1,8 +1,9 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import type { InputProblem } from "../auth/credentials.js";
 import type { Db } from "../db/client.js";
 import { accounts, movementLines, movements, products } from "../db/schema.js";
 import { readText, textLength, unknownFields } from "./input.js";
+import { requireProduct } from "./products.js";
 import { fromThousandths, quantityProblem, toThousandths } from "./quantity.js";
 import { Refusal, refuseProblems } from "./refusal.js";
 
@@ -182,4 +183,28 @@ export function getMovement(db: Db, id: number) {
     .all()
     .map((line) => ({ ...line, quantity: fromThousandths(line.quantity) }));
   return { ...movement, lines };
+}
+
+/**
+ * Returns the Movements of one Product, newest first, each with the quantity
+ * of this Product only. Refuses an unknown id with 404.
+ */
+export function listProductMovements(db: Db, productId: number) {
+  requireProduct(db, productId);
+  return db
+    .select({
+      id: movements.id,
+      type: movements.type,
+      quantity: movementLines.quantity,
+      createdAt: movements.createdAt,
+      createdBy: { id: accounts.id, username: accounts.username },
+      note: movements.note,
+    })
+    .from(movementLines)
+    .innerJoin(movements, eq(movementLines.movementId, movements.id))
+    .innerJoin(accounts, eq(movements.createdBy, accounts.id))
+    .where(eq(movementLines.productId, productId))
+    .orderBy(desc(movements.createdAt), desc(movements.id))
+    .all()
+    .map((entry) => ({ ...entry, quantity: fromThousandths(entry.quantity) }));
 }
