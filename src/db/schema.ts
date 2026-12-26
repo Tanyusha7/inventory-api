@@ -61,6 +61,8 @@ export const products = sqliteTable(
     balance: integer("balance").notNull().default(0),
     /** In whole thousandths of the unit. Null means none. */
     minimumBalance: integer("minimum_balance"),
+    /** Only a Product with the Balance 0 can be archived. */
+    archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [check("products_balance_not_negative", sql`${table.balance} >= 0`)],
 );

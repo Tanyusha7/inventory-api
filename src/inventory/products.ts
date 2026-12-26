@@ -20,8 +20,8 @@ type ProductRow = typeof products.$inferSelect;
 /** Ukrainian alphabetical order without regard to case. */
 const byName = new Intl.Collator("uk", { sensitivity: "accent" });
 
-function isToReorder({ balance, minimumBalance }: ProductRow): boolean {
-  return minimumBalance !== null && balance <= minimumBalance;
+function isToReorder({ archived, balance, minimumBalance }: ProductRow): boolean {
+  return !archived && minimumBalance !== null && balance <= minimumBalance;
 }
 
 /** The Minimum Balance as the API shows it. */
@@ -39,6 +39,7 @@ function presentProduct(row: ProductRow) {
     balance: fromThousandths(row.balance),
     minimumBalance: presentMinimumBalance(row),
     toReorder: isToReorder(row),
+    archived: row.archived,
   };
 }
 
@@ -136,6 +137,9 @@ export function updateProduct(
       // the conflicts, so that it does not hide them.
       const sent = readProduct({ name, sku, unit, ...body });
 
+      if (current.archived) {
+        throw new Refusal(409, { error: "Product is archived" });
+      }
       if (sent.unit !== unit && hasMovements(db, id)) {
         throw new Refusal(409, { error: "Unit is locked" });
       }
@@ -152,21 +156,46 @@ export function updateProduct(
   );
 }
 
-/** Checks the filter of the list. It is either `true` or not sent. */
-function readFilters({ toReorder }: Record<string, unknown>) {
-  const problems = Object.entries({ toReorder })
+/** Archives a Product with the Balance 0. An Archived Product stays archived. */
+export function archiveProduct(db: Db, id: number): void {
+  // `db` has one connection, so its statements here join the transaction.
+  // `immediate` takes the write lock before the Balance is read.
+  db.transaction(
+    () => {
+      if (requireProduct(db, id).balance !== 0) {
+        throw new Refusal(409, { error: "Balance is not zero" });
+      }
+      db.update(products).set({ archived: true }).where(eq(products.id, id)).run();
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/** Restores an Archived Product. Does nothing if it is not archived. */
+export function restoreProduct(db: Db, id: number): void {
+  requireProduct(db, id);
+  db.update(products).set({ archived: false }).where(eq(products.id, id)).run();
+}
+
+/** Checks the filters of the list. A filter is either `true` or not sent. */
+function readFilters({ toReorder, archived }: Record<string, unknown>) {
+  const problems = Object.entries({ toReorder, archived })
     .filter(([, value]) => value !== undefined && value !== "true")
     .map(([field]) => ({ field, message: "Must be true if it is sent" }));
   refuseProblems(problems);
-  return { toReorder: toReorder === "true" };
+  return { toReorder: toReorder === "true", archived: archived === "true" };
 }
 
-/** Returns the Products that match `query`, sorted by name, then by id. */
+/**
+ * Returns the Products that match `query`, sorted by name, then by id.
+ * Archived Products are in the list only with the filter `archived`.
+ */
 export function listProducts(db: Db, query: Record<string, unknown>) {
   const filters = readFilters(query);
   return db
     .select()
     .from(products)
+    .where(eq(products.archived, filters.archived))
     .all()
     .filter((row) => !filters.toReorder || isToReorder(row))
     .sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id)

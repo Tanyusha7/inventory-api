@@ -146,29 +146,31 @@ Employees only. In every answer below, a Product looks like this:
   "unit": "kg",
   "balance": 12.5,
   "minimumBalance": 10,
-  "toReorder": false
+  "toReorder": false,
+  "archived": false
 }
 ```
 
 - `name`: 1 to 200 characters. Two Products may have the same name.
-- `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU.
+- `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU, also if one of them is archived.
 - `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`. It cannot change after the first Movement.
 - `balance`: 0 for a new Product. Only Movements change it.
 - `minimumBalance`: 0 to 1,000,000, or `null` for none. It has the same decimal places as a quantity, see `POST /movements`.
-- `toReorder`: true when the Balance is at or below the Minimum Balance. Always false without a Minimum Balance.
+- `toReorder`: true when the Balance is at or below the Minimum Balance. Always false without a Minimum Balance and for an Archived Product.
 
 Leading and trailing spaces are removed from `name` and `sku`. Products are never deleted.
 
 ### `GET /products`
 
-Lists all Products in Ukrainian alphabetical order by name without regard to case, then by id. There is no pagination.
+Lists the Products that are not archived, in Ukrainian alphabetical order by name without regard to case, then by id. There is no pagination.
 
+- `?archived=true`: only Archived Products
 - `?toReorder=true`: only Products that are To Reorder
 
 Answers:
 
 - `200`: an array of Products, empty if there are none
-- `400` `{"error":"Invalid input","details":[...]}`: the filter has a value other than `true`
+- `400` `{"error":"Invalid input","details":[...]}`: a filter has a value other than `true`
 
 ### `POST /products`
 
@@ -187,10 +189,24 @@ Changes at least one of `name`, `sku`, `unit` and `minimumBalance`. Fields that 
 - `404` `{"error":"Not Found"}`: no Product has this id
 - `409` `{"error":"SKU taken"}`: another Product has this SKU
 - `409` `{"error":"Unit is locked"}`: the unit is new, but the Product already has Movements
+- `409` `{"error":"Product is archived"}`: restore the Product first
+
+### `POST /products/:id/archive`
+
+Archives a Product that the shop no longer keeps. An Archived Product accepts no Movements and no changes until it is restored. Its history stays, and its SKU stays taken.
+
+- `204`: archived, also if it was already archived
+- `404` `{"error":"Not Found"}`: no Product has this id
+- `409` `{"error":"Balance is not zero"}`
+
+### `POST /products/:id/restore`
+
+- `204`: restored, also if it was not archived
+- `404` `{"error":"Not Found"}`: no Product has this id
 
 ### `GET /products/:id/movements`
 
-Lists all Movements of one Product, newest first. There is no pagination.
+Lists all Movements of one Product, also of an Archived Product, newest first. There is no pagination.
 
 - `200` `[{"id":7,"type":"receipt","quantity":12.5,"createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":2,"username":"boris"},"note":null}]`: `quantity` is that of this Product only. Without Movements, the array is empty.
 - `404` `{"error":"Not Found"}`: no Product has this id
@@ -210,6 +226,7 @@ Answers:
 
 - `201`: the Movement, as in `GET /movements/:id`
 - `400` `{"error":"Invalid input","details":[{"field":"lines[0].quantity","message":"..."}]}`: one entry per problem, also for an unknown or repeated Product
+- `409` `{"error":"Product is archived","products":[{"productId":1}]}`: all Archived Products of the Movement
 - `409` `{"error":"Insufficient balance","products":[{"productId":1,"balance":2.5}]}`: all Products whose Balance is too low for the Write-off
 
 ### `GET /movements/:id`

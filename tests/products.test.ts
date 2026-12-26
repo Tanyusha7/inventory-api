@@ -69,6 +69,14 @@ function wrongIds(id: number) {
   return [id + 1, 0, "abc", "-1", `0${id}`, `${id}.0`, `${id}abc`, "9".repeat(400)];
 }
 
+function archiveProduct(id: number | string) {
+  return request(app).post(`/products/${id}/archive`).set("Cookie", cookie);
+}
+
+function restoreProduct(id: number | string) {
+  return request(app).post(`/products/${id}/restore`).set("Cookie", cookie);
+}
+
 async function listNames(query = ""): Promise<string[]> {
   const res = await listProducts(query);
   expect(res.status).toBe(200);
@@ -87,6 +95,7 @@ describe("POST /products", () => {
       balance: 0,
       minimumBalance: null,
       toReorder: false,
+      archived: false,
     });
     expect((await listProducts()).body).toEqual([res.body]);
   });
@@ -174,12 +183,14 @@ describe("GET /products", () => {
   });
 });
 
-describe("the filter of GET /products", () => {
+describe("the filters of GET /products", () => {
   it.each([
     ["?toReorder=false", ["toReorder"]],
     ["?toReorder=", ["toReorder"]],
     ["?toReorder=TRUE", ["toReorder"]],
     ["?toReorder=true&toReorder=true", ["toReorder"]],
+    ["?archived=false", ["archived"]],
+    ["?archived=1&toReorder=1", ["toReorder", "archived"]],
   ])("answers 400 for %s", async (query, fields) => {
     const res = await listProducts(query);
     expect(res.status).toBe(400);
@@ -306,12 +317,18 @@ describe("the Minimum Balance", () => {
     expect(wholeNumber.body).toMatchObject({ unit: "g", minimumBalance: 2 });
   });
 
-  it("does not hide that the unit is locked", async () => {
+  it("does not hide that the unit is locked or the Product is archived", async () => {
     const id = await newProduct({ minimumBalance: 1.5 });
     await record("receipt", id, 1);
     const locked = await patchProduct(id, { unit: "pcs" });
     expect(locked.status).toBe(409);
     expect(locked.body).toEqual({ error: "Unit is locked" });
+
+    await record("write-off", id, 1);
+    await archiveProduct(id);
+    const archived = await patchProduct(id, { unit: "pcs" });
+    expect(archived.status).toBe(409);
+    expect(archived.body).toEqual({ error: "Product is archived" });
   });
 
   it("stays when other fields change", async () => {
@@ -358,6 +375,112 @@ describe("To Reorder", () => {
     const full = await newProduct({ name: "Гречка", sku: "4", minimumBalance: 1 });
     await record("receipt", full, 2);
     expect(await listNames("?toReorder=true")).toEqual(["Їжа", "яблуко"]);
+  });
+});
+
+describe("archiving and restoring", () => {
+  it("moves the Product between the two lists, also when repeated", async () => {
+    await newProduct({ name: "Eggs", sku: "EG" });
+    const id = await newProduct();
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const res = await archiveProduct(id);
+      expect(res.status).toBe(204);
+      expect(await listNames()).toEqual(["Eggs"]);
+      expect((await listProducts("?archived=true")).body).toMatchObject([{ id, archived: true }]);
+    }
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const res = await restoreProduct(id);
+      expect(res.status).toBe(204);
+      expect(await listNames()).toEqual(["Eggs", "Flour"]);
+      expect(await listNames("?archived=true")).toEqual([]);
+    }
+  });
+
+  it("archives only a Product with the Balance 0", async () => {
+    const id = await newProduct();
+    await record("receipt", id, 0.001);
+    const res = await archiveProduct(id);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "Balance is not zero" });
+    expect(await listNames()).toEqual(["Flour"]);
+
+    await record("write-off", id, 0.001);
+    expect((await archiveProduct(id)).status).toBe(204);
+  });
+
+  it("answers 404 for an unknown or malformed id", async () => {
+    for (const wrong of wrongIds(await newProduct())) {
+      for (const res of [await archiveProduct(wrong), await restoreProduct(wrong)]) {
+        expect(res.status, `${wrong}`).toBe(404);
+        expect(res.body).toEqual({ error: "Not Found" });
+      }
+    }
+    expect(await listNames()).toEqual(["Flour"]);
+  });
+
+  it("makes the Product not To Reorder until it is restored", async () => {
+    const id = await newProduct({ minimumBalance: 5 });
+    await archiveProduct(id);
+    expect((await listProducts("?archived=true")).body).toMatchObject([
+      { id, minimumBalance: 5, toReorder: false },
+    ]);
+    expect(await listNames("?archived=true&toReorder=true")).toEqual([]);
+    expect(await listNames("?toReorder=true")).toEqual([]);
+    await restoreProduct(id);
+    expect(await listNames("?toReorder=true")).toEqual(["Flour"]);
+  });
+
+  it("refuses changes until the Product is restored", async () => {
+    const id = await newProduct();
+    await archiveProduct(id);
+    const res = await patchProduct(id, { name: "New" });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "Product is archived" });
+    expect(await listNames("?archived=true")).toEqual(["Flour"]);
+
+    await restoreProduct(id);
+    expect((await patchProduct(id, { name: "New" })).status).toBe(200);
+  });
+
+  it("refuses a Movement with Archived Products as a whole and names all of them", async () => {
+    const flour = await newProduct();
+    const eggs = await newProduct({ name: "Eggs", sku: "EG" });
+    const salt = await newProduct({ name: "Salt", sku: "SA" });
+    await archiveProduct(flour);
+    await archiveProduct(salt);
+    const lines = [flour, eggs, salt].map((productId) => ({ productId, quantity: 1 }));
+    for (const type of ["receipt", "write-off"]) {
+      const res = await request(app)
+        .post("/movements")
+        .set("Cookie", cookie)
+        .send({ type, lines });
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: "Product is archived",
+        products: [{ productId: flour }, { productId: salt }],
+      });
+    }
+    expect((await listProducts()).body).toMatchObject([{ id: eggs, balance: 0 }]);
+    expect((await getHistory(eggs)).body).toEqual([]);
+
+    await restoreProduct(flour);
+    await record("receipt", flour, 1);
+  });
+
+  it("keeps the history and the SKU of an Archived Product", async () => {
+    const id = await newProduct();
+    await record("receipt", id, 1);
+    await record("write-off", id, 1);
+    await archiveProduct(id);
+    const history = await getHistory(id);
+    expect(history.status).toBe(200);
+    expect(history.body).toHaveLength(2);
+
+    const other = await newProduct({ sku: "OTHER" });
+    for (const res of [await createProduct(FLOUR), await patchProduct(other, { sku: "fl-1" })]) {
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: "SKU taken" });
+    }
   });
 });
 
@@ -438,6 +561,8 @@ describe("access", () => {
     ["get", "/products"],
     ["patch", "/products/1"],
     ["get", "/products/1/movements"],
+    ["post", "/products/1/archive"],
+    ["post", "/products/1/restore"],
   ] as const;
 
   it.each(routes)("answers 403 to an Admin: %s %s", async (method, path) => {

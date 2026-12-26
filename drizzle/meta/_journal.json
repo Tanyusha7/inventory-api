@@ -43,6 +43,13 @@
       "when": 1798291868481,
       "tag": "0005_minimum_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798291942956,
+      "tag": "0006_archived_products",
+      "breakpoints": true
     }
   ]
 }

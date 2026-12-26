@@ -116,6 +116,13 @@ export function recordMovement(
     () => {
       const { type, note, lines } = readMovement(db, body);
 
+      const archived = lines.filter(({ product }) => product.archived);
+      if (archived.length > 0) {
+        throw new Refusal(409, {
+          error: "Product is archived",
+          products: archived.map(({ product }) => ({ productId: product.id })),
+        });
+      }
       if (type === "write-off") {
         const tooLow = lines.filter(({ product, quantity }) => quantity > product.balance);
         if (tooLow.length > 0) {

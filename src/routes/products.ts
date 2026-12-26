@@ -1,7 +1,13 @@
 import { Router } from "express";
 import type { Db } from "../db/client.js";
 import { listProductMovements } from "../inventory/movements.js";
-import { createProduct, listProducts, updateProduct } from "../inventory/products.js";
+import {
+  archiveProduct,
+  createProduct,
+  listProducts,
+  restoreProduct,
+  updateProduct,
+} from "../inventory/products.js";
 import { readPathId } from "./path-id.js";
 
 /** Products and their Balances. Mount after `express.json()`. */
@@ -18,6 +24,16 @@ export function productsRouter(db: Db): Router {
 
   router.patch("/:id", (req, res) => {
     res.json(updateProduct(db, readPathId(req.params.id), req.body));
+  });
+
+  router.post("/:id/archive", (req, res) => {
+    archiveProduct(db, readPathId(req.params.id));
+    res.status(204).end();
+  });
+
+  router.post("/:id/restore", (req, res) => {
+    restoreProduct(db, readPathId(req.params.id));
+    res.status(204).end();
   });
 
   router.get("/:id/movements", (req, res) => {
