@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { accounts } from "../db/schema.js";
-import { credentialProblems, normalizeUsername } from "./credentials.js";
+import { requireValidCredentials } from "./credentials.js";
 import { clearFailedLogins } from "./failed-logins.js";
 import { hashPassword } from "./password.js";
 import { deleteAccountSessions } from "./sessions.js";
@@ -16,11 +16,7 @@ export async function resetAdminPassword(
   username: string,
   newPassword: string,
 ): Promise<void> {
-  const normalized = normalizeUsername(username);
-  const problems = credentialProblems(normalized, newPassword);
-  if (problems.length > 0) {
-    throw new Error(problems.map(({ message }) => message).join("\n"));
-  }
+  const normalized = requireValidCredentials(username, newPassword);
   const passwordHash = await hashPassword(newPassword);
   // One transaction, so that the password never changes without the rest.
   // Queries on `db` inside it belong to it: `db` has a single connection.

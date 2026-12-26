@@ -36,3 +36,19 @@ export function credentialProblems(
   }
   return problems;
 }
+
+/**
+ * Returns the normalized username. Throws if the username or the password is
+ * invalid, with one line per problem.
+ */
+export function requireValidCredentials(
+  username: string,
+  password: string,
+): string {
+  const normalized = normalizeUsername(username);
+  const problems = credentialProblems(normalized, password);
+  if (problems.length > 0) {
+    throw new Error(problems.map(({ message }) => message).join("\n"));
+  }
+  return normalized;
+}

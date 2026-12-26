@@ -1,5 +1,5 @@
 import type { Db } from "../db/client.js";
-import { credentialProblems, normalizeUsername } from "./credentials.js";
+import { requireValidCredentials } from "./credentials.js";
 import { insertAccount } from "./insert-account.js";
 
 /**
@@ -11,11 +11,7 @@ export async function createAdmin(
   username: string,
   password: string,
 ): Promise<{ id: number; username: string }> {
-  const normalized = normalizeUsername(username);
-  const problems = credentialProblems(normalized, password);
-  if (problems.length > 0) {
-    throw new Error(problems.map(({ message }) => message).join("\n"));
-  }
+  const normalized = requireValidCredentials(username, password);
   const created = await insertAccount(db, {
     username: normalized,
     password,
