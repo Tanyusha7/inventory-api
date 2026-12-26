@@ -12,9 +12,11 @@ The project has authentication for Admins and Employees. It has no inventory tab
 ## Setup
 
 ```sh
-npm install
+npm ci --ignore-scripts
 cp .env.example .env   # optional; defaults work without it
 ```
+
+Without `--ignore-scripts`, npm 10 and 11 try to compile `better-sqlite3` and fail if there is no C++ compiler. The package already contains prebuilt binaries, so it needs no compilation.
 
 ## Configuration
 
