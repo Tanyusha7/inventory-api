@@ -26,7 +26,7 @@ Close a ticket only when I say its review passed. Then, in order:
 
 1. Commit all uncommitted changes that belong to the ticket. Stage only the ticket's files.
 2. Close the ticket in the tracker:
-   - Local markdown: set `Status: done` in the ticket file. If the feature is now finished, also set the `Status:` line of its `spec.md` to `done`. Commit these changes, then push.
+   - Local markdown: set `Status: done` in the ticket file. If the feature is now finished, also set the `Status:` line of its `spec.md` to `done` and move its whole folder to `.scratch/archive/` with `git mv`. Commit these changes, then push.
    - GitHub Issues: push, then close the issue.
 
 When I decide that a local markdown ticket is `wontfix`, follow step 2 with the status `wontfix` instead of `done`. The `spec.md` of a finished feature still gets `done`.
