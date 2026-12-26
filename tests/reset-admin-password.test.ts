@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { createAdmin } from "../src/auth/create-admin.js";
+import { verifyPassword } from "../src/auth/password.js";
 import { resetAdminPassword } from "../src/auth/reset-admin-password.js";
 import type { Db } from "../src/db/client.js";
 import {
@@ -12,6 +13,13 @@ import {
   loginAsNewEmployee,
   openTestDb,
 } from "./helpers.js";
+
+// Keeps the real functions, but lets a test act while a login checks a password.
+vi.mock("../src/auth/password.js", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../src/auth/password.js")>();
+  return { ...original, verifyPassword: vi.fn(original.verifyPassword) };
+});
 
 const NEW_PASSWORD = "a brand new password";
 
@@ -58,6 +66,30 @@ describe("resetAdminPassword", () => {
     }
     const res = await request(app).get("/auth/me").set("Cookie", otherCookie);
     expect(res.status).toBe(200);
+  });
+
+  it("refuses a login with the old password that is in flight during the reset", async () => {
+    const app = createApp({ db });
+    await createAdmin(db, ADMIN.username, ADMIN.password);
+    // The reset commits after the login read the old hash and before its
+    // password check ends. The check itself still says that the password is right.
+    const realVerify = vi.mocked(verifyPassword).getMockImplementation()!;
+    let checkResult: boolean | undefined;
+    vi.mocked(verifyPassword).mockImplementationOnce(async (...args) => {
+      checkResult = await realVerify(...args);
+      await resetAdminPassword(db, ADMIN.username, NEW_PASSWORD);
+      return checkResult;
+    });
+
+    const res = await request(app).post("/auth/login").send(ADMIN);
+    expect(checkResult).toBe(true);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Invalid credentials" });
+    expect(res.get("Set-Cookie")).toBeUndefined();
+
+    await expect(
+      login(app, { ...ADMIN, password: NEW_PASSWORD }),
+    ).resolves.toBeTruthy();
   });
 
   it("ends the failed-login block, so that the new password works at once", async () => {

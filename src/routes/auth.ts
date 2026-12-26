@@ -1,5 +1,5 @@
 import express, { Router } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { normalizeUsername } from "../auth/credentials.js";
 import { createLoginLimiter } from "../auth/failed-logins.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
@@ -9,18 +9,37 @@ import type { Db } from "../db/client.js";
 import { accounts } from "../db/schema.js";
 
 /**
- * Reads the flag anew. Call it after the slow password check, so that a
- * deactivation during the check leaves no live session behind. Between this
- * call and `createSession`, do not wait for I/O or timers: another request
- * could run then.
+ * Starts a session if the Account is still active and still has
+ * `passwordHash`, the hash that the slow password check used. Returns the
+ * session token, or undefined if a deactivation or a password reset came first.
+ *
+ * The reset runs in another process. `immediate` takes the write lock before
+ * the read, so a reset commits either before it, or after the insert and then
+ * deletes the new session too.
  */
-function isDeactivated(db: Db, accountId: number): boolean {
-  const account = db
-    .select({ deactivated: accounts.deactivated })
-    .from(accounts)
-    .where(eq(accounts.id, accountId))
-    .get();
-  return account?.deactivated ?? true;
+function startSession(
+  db: Db,
+  { id, passwordHash }: Pick<typeof accounts.$inferSelect, "id" | "passwordHash">,
+  now: Date,
+): string | undefined {
+  // `db` has one connection, so its statements here join the transaction.
+  return db.transaction(
+    () => {
+      const unchanged = db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(
+          and(
+            eq(accounts.id, id),
+            eq(accounts.passwordHash, passwordHash),
+            eq(accounts.deactivated, false),
+          ),
+        )
+        .get();
+      return unchanged && createSession(db, id, now);
+    },
+    { behavior: "immediate" },
+  );
 }
 
 /** The public login route. */
@@ -31,8 +50,8 @@ export function loginRouter(db: Db, now: () => Date): Router {
   const dummyHash = hashPassword("");
   const limitLogin = createLoginLimiter(db, now);
 
-  /** Returns the Account that may log in with these credentials. */
-  async function checkCredentials(username: string, password: string) {
+  /** Logs the Account in. Returns undefined if the credentials are refused. */
+  async function logIn(username: string, password: string) {
     const account = db
       .select()
       .from(accounts)
@@ -42,10 +61,9 @@ export function loginRouter(db: Db, now: () => Date): Router {
       password,
       account?.passwordHash ?? (await dummyHash),
     );
-    if (!account || !passwordMatches || isDeactivated(db, account.id)) {
-      return undefined;
-    }
-    return account;
+    if (!account || !passwordMatches) return undefined;
+    const token = startSession(db, account, now());
+    return token && { account, token };
   }
 
   router.post("/auth/login", express.json(), async (req, res) => {
@@ -55,18 +73,19 @@ export function loginRouter(db: Db, now: () => Date): Router {
       return;
     }
     const normalized = normalizeUsername(username);
-    const account = await limitLogin(normalized, () =>
-      checkCredentials(normalized, password),
+    const loggedIn = await limitLogin(normalized, () =>
+      logIn(normalized, password),
     );
-    if (account === "blocked") {
+    if (loggedIn === "blocked") {
       res.status(429).json({ error: "Too many attempts" });
       return;
     }
-    if (!account) {
+    if (!loggedIn) {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
-    setSessionCookie(res, createSession(db, account.id, now()));
+    const { account, token } = loggedIn;
+    setSessionCookie(res, token);
     res.json({
       id: account.id,
       username: account.username,
