@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../src/app.js";
+import { createAdmin } from "../src/auth/create-admin.js";
 import type { Db } from "../src/db/client.js";
 import {
+  ADMIN,
   EMPLOYEE,
+  login,
   loginAsNewAdmin,
   loginAsNewEmployee,
   openTestDb,
@@ -103,6 +106,63 @@ describe("POST /employees", () => {
   });
 });
 
+describe("GET /employees", () => {
+  function listEmployees(cookie = adminCookie) {
+    return request(app).get("/employees").set("Cookie", cookie);
+  }
+
+  it("shows each Employee with the creation time in UTC and the Admin who created it", async () => {
+    app = createApp({ db, now: () => new Date("2026-03-01T12:30:00+02:00") });
+    adminCookie = await login(app);
+    const admin = await request(app).get("/auth/me").set("Cookie", adminCookie);
+    const employee = await createEmployee(EMPLOYEE);
+
+    const res = await listEmployees();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        id: employee.body.id,
+        username: "boris",
+        deactivated: false,
+        createdAt: "2026-03-01T10:30:00.000Z",
+        createdBy: { id: admin.body.id, username: "anna" },
+      },
+    ]);
+  });
+
+  it("sorts Employees by username", async () => {
+    for (const username of ["clara", "boris", "dina"]) {
+      await createEmployee({ ...EMPLOYEE, username });
+    }
+    const res = await listEmployees();
+    expect(res.body.map((e: { username: string }) => e.username)).toEqual([
+      "boris",
+      "clara",
+      "dina",
+    ]);
+  });
+
+  it("answers an empty array when there are only Admins", async () => {
+    const res = await listEmployees();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("shows the right creator for Employees of different Admins", async () => {
+    const olga = { ...ADMIN, username: "olga" };
+    await createAdmin(db, olga.username, olga.password);
+    const olgaCookie = await login(app, olga);
+    await createEmployee({ ...EMPLOYEE, username: "boris" }, olgaCookie);
+    await createEmployee({ ...EMPLOYEE, username: "clara" });
+
+    const res = await listEmployees();
+    expect(res.body).toMatchObject([
+      { username: "boris", createdBy: { username: "olga" } },
+      { username: "clara", createdBy: { username: "anna" } },
+    ]);
+  });
+});
+
 describe("role rules", () => {
   it("answers 403 to an Employee who calls POST /employees", async () => {
     const cookie = await loginAsNewEmployee(app, adminCookie);
@@ -113,6 +173,19 @@ describe("role rules", () => {
 
   it("answers 401 to POST /employees without a session", async () => {
     const res = await request(app).post("/employees").send(EMPLOYEE);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
+  });
+
+  it("answers 403 to an Employee who calls GET /employees", async () => {
+    const cookie = await loginAsNewEmployee(app, adminCookie);
+    const res = await request(app).get("/employees").set("Cookie", cookie);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "Forbidden" });
+  });
+
+  it("answers 401 to GET /employees without a session", async () => {
+    const res = await request(app).get("/employees");
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Unauthorized" });
   });

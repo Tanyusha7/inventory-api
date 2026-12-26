@@ -108,6 +108,12 @@ A session ends 7 days after login, even if it is in use. The cookie is `Secure`:
 
 - `204`: ends the current session and clears the cookie. Other sessions of the Account stay valid.
 
+### `GET /employees`
+
+Admins only. Lists all Employees, active and deactivated, sorted by username. Admins are not in the list. There is no pagination and no filter.
+
+- `200` `[{"id":2,"username":"boris","deactivated":false,"createdAt":"2026-03-01T10:30:00.000Z","createdBy":{"id":1,"username":"anna"}}]`: `createdAt` is in UTC, `createdBy` is the Admin who created the Account. Without Employees, the array is empty.
+
 ### `POST /employees`
 
 Admins only. Creates an Employee Account. Body: `{"username":"boris","password":"..."}`, no other fields. The rules for the username and the password are the same as for an Admin.
