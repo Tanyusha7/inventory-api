@@ -1,7 +1,9 @@
 import type { Express } from "express";
 import request from "supertest";
+import { expect } from "vitest";
 import { createAdmin } from "../src/auth/create-admin.js";
 import { openDb, runMigrations, type Db } from "../src/db/client.js";
+import { products } from "../src/db/schema.js";
 
 export const ADMIN = { username: "anna", password: "correct horse battery" };
 export const EMPLOYEE = { username: "boris", password: "staple gun and tape" };
@@ -49,4 +51,22 @@ export async function loginAsNewEmployee(
     throw new Error(`Employee creation failed with status ${res.status}`);
   }
   return login(app, credentials);
+}
+
+/** Adds an Admin and an Employee to `db` and returns the Employee's cookie. */
+export async function loginAsFirstEmployee(app: Express, db: Db): Promise<string> {
+  return loginAsNewEmployee(app, await loginAsNewAdmin(app, db));
+}
+
+/** Empties the inventory and keeps the Accounts and sessions. */
+export function clearInventory(db: Db): void {
+  db.delete(products).run();
+}
+
+/** The body of a 400 answer with one problem for each of `fields`. */
+export function invalidInput(fields: string[]) {
+  return {
+    error: "Invalid input",
+    details: fields.map((field) => ({ field, message: expect.any(String) })),
+  };
 }

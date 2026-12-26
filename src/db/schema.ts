@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   integer,
   sqliteTable,
   text,
@@ -41,3 +43,17 @@ export const failedLogins = sqliteTable("failed_logins", {
   /** Null until the username reaches the limit. */
   blockedUntil: integer("blocked_until", { mode: "timestamp_ms" }),
 });
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: integer("id").primaryKey(),
+    name: text("name").notNull(),
+    /** Always stored in upper case. */
+    sku: text("sku").notNull().unique(),
+    unit: text("unit", { enum: ["pcs", "kg", "g", "l", "ml", "m"] }).notNull(),
+    /** In whole thousandths of the unit. */
+    balance: integer("balance").notNull().default(0),
+  },
+  (table) => [check("products_balance_not_negative", sql`${table.balance} >= 0`)],
+);

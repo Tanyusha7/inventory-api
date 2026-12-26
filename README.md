@@ -2,7 +2,7 @@
 
 Inventory API for a small shop. Built with TypeScript, Express 5, Drizzle ORM and a file-based SQLite database.
 
-The project has authentication for Admins and Employees. It has no inventory tables or endpoints yet.
+Admins manage the Accounts of Employees. Employees manage Products. The terms are defined in `GLOSSARY.md`.
 
 ## Requirements
 
@@ -134,6 +134,41 @@ Admins only. Deactivates an Employee who left: ends all their sessions at once a
 - `204`: deactivated, also if the Employee was already deactivated
 - `404` `{"error":"Not Found"}`: no Employee has this id. An Admin's id also gets this answer.
 
+### Products
+
+Employees only. In every answer below, a Product looks like this:
+
+```json
+{
+  "id": 1,
+  "name": "Flour",
+  "sku": "FL-1",
+  "unit": "kg",
+  "balance": 0
+}
+```
+
+- `name`: 1 to 200 characters. Two Products may have the same name.
+- `sku`: 1 to 64 characters, stored in upper case. No two Products have the same SKU.
+- `unit`: `pcs`, `kg`, `g`, `l`, `ml` or `m`
+- `balance`: 0 for a new Product
+
+Leading and trailing spaces are removed from `name` and `sku`. Products are never deleted.
+
+### `GET /products`
+
+Lists all Products in Ukrainian alphabetical order by name without regard to case, then by id. There is no pagination.
+
+- `200`: an array of Products, empty if there are none
+
+### `POST /products`
+
+Creates a Product. Body: `{"name":"Flour","sku":"FL-1","unit":"kg"}`, no other fields.
+
+- `201`: the Product
+- `400` `{"error":"Invalid input","details":[{"field":"sku","message":"..."}]}`: one entry per invalid or unknown field
+- `409` `{"error":"SKU taken"}`: another Product has this SKU, in any letter case
+
 ### Errors
 
 For an Employee, unknown routes outside `/employees` return `404` `{"error":"Not Found"}`. A body that cannot be read as JSON returns `400` `{"error":"Invalid input"}`. Unhandled errors return `500` `{"error":"Internal Server Error"}`.
@@ -148,6 +183,7 @@ src/
   db/client.ts    opens SQLite through Drizzle, runs migrations
   db/schema.ts    Drizzle table definitions
   auth/           passwords, sessions, failed logins, session and role checks, Account creation
+  inventory/      Products, units and their rules
   routes/         route handlers
   scripts/        command-line scripts
 tests/            Vitest + supertest tests, in-memory SQLite

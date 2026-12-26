@@ -343,15 +343,15 @@ describe("role rules", () => {
 
   it("opens a new route to Employees only by default", async () => {
     app = createApp({ db }, (a) => {
-      a.get("/products", (_req, res) => {
+      a.get("/new-route", (_req, res) => {
         res.json([]);
       });
     });
     const employeeCookie = await loginAsNewEmployee(app, adminCookie);
 
-    const asEmployee = await request(app).get("/products").set("Cookie", employeeCookie);
+    const asEmployee = await request(app).get("/new-route").set("Cookie", employeeCookie);
     expect(asEmployee.status).toBe(200);
-    const asAdmin = await request(app).get("/products").set("Cookie", adminCookie);
+    const asAdmin = await request(app).get("/new-route").set("Cookie", adminCookie);
     expect(asAdmin.status).toBe(403);
     expect(asAdmin.body).toEqual({ error: "Forbidden" });
   });
