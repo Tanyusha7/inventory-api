@@ -155,3 +155,13 @@ Tests go through HTTP with supertest and an in-memory database, like the existin
 - Protection against a request sent twice: the duplicate is visible in the history and corrected with the opposite Movement
 - A log of changes to Products themselves
 - Movements dated in the past
+
+## Further Notes
+
+- Known risk: a request sent twice records two Movements. An Employee must notice the duplicate in the history and correct it with the opposite Movement.
+- Known risk: two SKUs can look the same but be different text. "Й" and "Ї" can each be written in two ways in Unicode, and the API does not convert them to one form. The Latin "A" and the Cyrillic "А" are also different letters.
+- Known risk: a wrong unit cannot be corrected after the first Movement. The Employee must write off the Balance, archive the Product and create a new one with another SKU.
+- Known risk: changes to a Product are not logged. Old Movements show the new name and SKU, and nobody can see who changed them.
+- Known risk: the lists have no pagination, so the answers grow with the number of Products and Movements.
+- Vocabulary follows `GLOSSARY.md`: Product, SKU, Movement, Line, Receipt, Write-off, Balance, Minimum Balance, To Reorder, Archived Product.
+- Related decisions: ADR 0001 (stack: SQLite through Drizzle ORM, generated migrations), ADR 0002 (session-based authentication with a cookie; the author of a Movement comes from the session).
